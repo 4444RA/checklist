@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en" style="background-color: #0a0a0a; color-scheme: dark;">
 <head>
@@ -128,6 +129,11 @@
         }
         .chart-icon-btn:hover { opacity: 1; }
 
+        .alt-cue-pill {
+            background: #101010; border: 1px solid #262626; border-radius: 6px;
+            padding: 5px 10px; font-size: 0.72rem; color: #ddd; font-family: monospace;
+        }
+
         /* Sets block with dynamic controls */
         .sets-block-container {
             display: flex; flex-direction: column; gap: 6px;
@@ -187,6 +193,30 @@
         .metric-label { font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 4px; }
         .metric-value { font-size: 1.8rem; font-weight: 200; margin: 0; line-height: 1; color: #ffffff; }
         .metric-sub { font-size: 0.65rem; color: #666; margin-top: 4px; }
+
+        /* Weekly Volume Bars */
+        .volume-card {
+            background: var(--surface-color); border: 1px solid var(--surface-border);
+            border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+            margin-bottom: 12px;
+        }
+        .volume-row {
+            display: flex; flex-direction: column; gap: 4px;
+        }
+        .volume-label-row {
+            display: flex; justify-content: space-between; align-items: baseline; font-size: 0.75rem;
+        }
+        .volume-muscle { font-weight: 600; color: #fff; }
+        .volume-nums { font-family: monospace; color: #ccc; font-size: 0.72rem; }
+        .volume-direct-tag { color: #666; font-size: 0.65rem; margin-left: 4px; }
+        .volume-track {
+            width: 100%; height: 6px; background: #1c1c1c; border-radius: 3px; overflow: hidden;
+            position: relative;
+        }
+        .volume-fill {
+            height: 100%; background: #ffffff; border-radius: 3px; transition: width 0.3s ease;
+        }
+        .volume-fill.low { background: #666666; }
 
         /* Day Toggle Selector for Stacked Charts */
         .day-toggle-bar {
@@ -310,6 +340,25 @@
             background: #ffffff;
             width: 0%;
             transition: width 0.3s ease;
+        }
+
+        /* Inline Session Tech-Neck Finisher */
+        .session-neck-card {
+            background: #0d0d0d;
+            border: 1px dashed #2e2e2e;
+            border-radius: 8px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .session-neck-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .session-neck-card .neck-item-card {
+            padding: 9px 10px;
         }
 
         /* --- DIET TRACKER STYLES --- */
@@ -638,12 +687,20 @@
 
     // 5-Point Daily Tech-Neck Protocol Schema
     const NECK_PROTOCOL = [
-        { id: "suboccipital", name: "1. Suboccipital Release (30–60s)", cue: "Thumb or lacrosse ball pressure into soft hollows right under base of skull; breathe deeply into the release." },
-        { id: "band_tuck", name: "2. Standing Banded Chin Tucks (2 × 12–15)", cue: "Light band at eye level behind skull ridge; glide head horizontally straight back into double-chin; strict 2-sec hold." },
-        { id: "facepull_tuck", name: "3. Face Pull + Chin Tuck Combo (2 × 12)", cue: "Pull light band to nose with external rotation (thumbs back); simultaneously pack chin into hard double-chin for 2-sec hold." },
-        { id: "underhand_pullapart", name: "4. Underhand Band Pull-Aparts (2 × 15)", cue: "Palms facing UP; pull band across lower chest; tuck shoulder blades down and back into back pockets." },
-        { id: "neck_pack_cue", name: "5. Packed Neck Lifting Check", cue: "Never look up at ceiling/mirror during Squats, RDLs, Pendlay Rows & Shrugs; make gentle double-chin to align neck." }
+        { id: "suboccipital", name: "Suboccipital Release (30–60s)", cue: "Thumb or lacrosse ball pressure into soft hollows right under base of skull; breathe deeply into the release." },
+        { id: "band_tuck", name: "Standing Banded Chin Tucks (2 × 12–15)", cue: "Light band at eye level behind skull ridge; glide head horizontally straight back into double-chin; strict 2-sec hold." },
+        { id: "facepull_tuck", name: "Face Pull + Chin Tuck Combo (2 × 12)", cue: "Pull light band to nose with external rotation (thumbs back); simultaneously pack chin into hard double-chin for 2-sec hold." },
+        { id: "underhand_pullapart", name: "Underhand Band Pull-Aparts (2 × 15)", cue: "Palms facing UP; pull band across lower chest; tuck shoulder blades down and back into back pockets." },
+        { id: "neck_pack_cue", name: "Packed Neck Lifting Check", cue: "Keep chin gently tucked (no craning up at ceiling/mirror) during Squats, RDLs, Pendlay Rows & Shrugs." }
     ];
+
+    // Targeted Tech-Neck drills woven directly into the end of each workout
+    const SESSION_NECK_MAP = {
+        LEGS: ["suboccipital", "band_tuck", "neck_pack_cue"],
+        PUSH: ["underhand_pullapart", "band_tuck"],
+        PULL: ["facepull_tuck", "suboccipital", "neck_pack_cue"],
+        REC:  ["suboccipital", "band_tuck", "facepull_tuck", "underhand_pullapart"]
+    };
 
     // Daily Eating Preset Foods
     const DIET_FOODS = [
@@ -670,23 +727,23 @@
             { id: "squat", name: "Barbell Back Squat", target: "2 × 6–8 reps (Top + Back-off)", sets: 2, backoff: true },
             { id: "kb_reverse_lunge", name: "KB Reverse Lunge", target: "2 × 8–10 / leg (Goblet hold)", sets: 2 },
             { id: "rdl", name: "Barbell Romanian Deadlift", target: "2 × 8–10 reps (Top + Back-off)", sets: 2, backoff: true },
-            { id: "calf_core", name: "Standing Calf + Deadbug / Hollow", target: "2 × 15 calf / 10 deadbug + 25s hollow", sets: 2 },
+            { id: "calf_core", name: "Standing Calf + Deadbug / Hollow", target: "3 × 15 calf (2s pause) / 2 × Core", sets: 3 },
             { id: "swings", name: "2-Hand KB Swings (Finisher)", target: "3–5 × 10 EMOM (Stop at 3 if back tight)", sets: 5 }
         ],
         PUSH: [
             { id: "incline_bench", name: "Incline Barbell Bench (15–30°)", target: "3 × 6–8 reps (1 Top + 2 Back-off)", sets: 3, backoff: true },
             { id: "ohp", name: "Standing Barbell OHP", target: "2 × 6–8 reps (Top + Back-off)", sets: 2, backoff: true },
             { id: "pushups", name: "Elevated / Floor Push-ups", target: "2 × 8–12 reps (Or Band Flyes)", sets: 2 },
-            { id: "lateral_raises", name: "Dumbbell Lateral Raises", target: "2 × 12–15 reps", sets: 2 },
-            { id: "tricep_ext", name: "Triceps Ext (Skull Crushers / KB)", target: "2 × 10–12 reps", sets: 2 }
+            { id: "lateral_raises", name: "Dumbbell Lateral Raises", target: "3 × 12–15 reps", sets: 3 },
+            { id: "tricep_ext", name: "Triceps Ext (Skull Crushers / KB)", target: "3 × 10–12 reps", sets: 3 }
         ],
         PULL: [
-            { id: "chins", name: "Chin-ups / Band Assisted", target: "2 × 5–8 reps (Start Fresh)", sets: 2 },
+            { id: "chins", name: "Pull-ups / Band Assisted", target: "2 × 5–8 reps (Overhand · Start Fresh)", sets: 2 },
             { id: "pendlay", name: "Barbell Pendlay Row", target: "2 × 6–8 reps (Strict Squeeze · Top + Back-off)", sets: 2, backoff: true },
             { id: "band_pulldown", name: "Band Straight-Arm Pulldown", target: "2 × 12–15 reps (Lat Stretch)", sets: 2 },
             { id: "rear_delt", name: "Dumbbell Rear-Delt Fly", target: "2 × 12–15 reps", sets: 2 },
             { id: "shrugs", name: "Barbell or DB Shrugs", target: "2 × 10–15 reps (Pause at top)", sets: 2 },
-            { id: "curls", name: "Barbell / DB Bicep Curls", target: "2 × 8–12 reps", sets: 2 },
+            { id: "curls", name: "Curls (Standard ↔ Hammer Alt)", target: "3 × 8–12 reps (Alternate each PULL)", sets: 3 },
             { id: "hanging_raises", name: "Hanging Knee / Leg Raises", target: "2 × 10–15 reps (Slow · Tight Boxer Core)", sets: 2 }
         ],
         REC: [
@@ -894,7 +951,12 @@
     neckDbRef.on('value', snapshot => {
         neckLogs = snapshot.val() || {};
         localStorage.setItem('neck_log_cache', JSON.stringify(neckLogs));
-        if (currentTab === "NECK") renderTabContent();
+        if (currentTab === "NECK") {
+            renderTabContent();
+        } else if (SESSION_NECK_MAP[currentTab]) {
+            const dateEl = document.getElementById('session-date');
+            renderSessionNeckCard(currentTab, dateEl ? dateEl.value : getLocalDateStr());
+        }
         document.getElementById('sync-status').textContent = "Synced";
     }, error => {
         console.error("Neck read error:", error);
@@ -1036,6 +1098,91 @@
         });
     }
 
+    function getSuggestedCurlStyle(history, prev) {
+        if (prev && prev.notes) {
+            const note = prev.notes.toLowerCase();
+            if (note.includes("hammer") || note.includes("cross")) {
+                return "Standard BB / DB Curls";
+            }
+            if (note.includes("standard") || note.includes("barbell") || note.includes("bb")) {
+                return "DB Hammer / Cross-Body Curls";
+            }
+        }
+        return (history.length % 2 === 1) ? "DB Hammer / Cross-Body Curls" : "Standard BB / DB Curls";
+    }
+
+    function renderSessionNeckCard(day, dateStr) {
+        const wrapper = document.getElementById('session-neck-card');
+        if (!wrapper) return;
+
+        const itemIds = SESSION_NECK_MAP[day];
+        if (!itemIds || itemIds.length === 0) {
+            wrapper.innerHTML = "";
+            return;
+        }
+
+        const currentData = neckLogs[dateStr] || { items: {}, notes: "", completed: 0 };
+        let doneCount = 0;
+
+        let itemsHtml = "";
+        itemIds.forEach(id => {
+            const item = NECK_PROTOCOL.find(n => n.id === id);
+            if (!item) return;
+            const isChecked = currentData.items && currentData.items[id];
+            if (isChecked) doneCount++;
+
+            itemsHtml += `
+                <div class="neck-item-card ${isChecked ? 'completed' : ''}" onclick="toggleSessionNeckCheck('${dateStr}', '${item.id}')">
+                    <div class="neck-checkbox"></div>
+                    <div class="neck-item-content">
+                        <span class="neck-item-name">${item.name}</span>
+                        <span class="neck-item-cue">${item.cue}</span>
+                    </div>
+                </div>
+            `;
+        });
+
+        const titleLabel = day === "REC" ? "⚡ Tech-Neck Full Reset (4 min)" : "⚡ Post-Session Tech-Neck Reset (2 min)";
+        wrapper.innerHTML = `
+            <div class="session-neck-card">
+                <div class="warmup-header">
+                    <span class="warmup-title">${titleLabel}</span>
+                    <span style="font-size:0.65rem; font-family:monospace; color:${doneCount === itemIds.length ? '#fff' : '#777'};">${doneCount}/${itemIds.length} done</span>
+                </div>
+                <div class="session-neck-list">
+                    ${itemsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    function toggleSessionNeckCheck(dateStr, itemId) {
+        const currentData = neckLogs[dateStr] || { items: {}, notes: "", completed: 0 };
+        if (!currentData.items) currentData.items = {};
+
+        currentData.items[itemId] = !currentData.items[itemId];
+
+        let count = 0;
+        NECK_PROTOCOL.forEach(item => {
+            if (currentData.items[item.id]) count++;
+        });
+        currentData.completed = count;
+        currentData.date = dateStr;
+        currentData.timestamp = Date.now();
+
+        neckLogs[dateStr] = currentData;
+        localStorage.setItem('neck_log_cache', JSON.stringify(neckLogs));
+        neckDbRef.child(dateStr).set(currentData);
+
+        renderSessionNeckCard(currentTab, dateStr);
+    }
+
+    function onSessionDateChange(newDate) {
+        if (SESSION_NECK_MAP[currentTab]) {
+            renderSessionNeckCard(currentTab, newDate || getLocalDateStr());
+        }
+    }
+
     // --- RENDER ROUTINE / LOG TABS ---
     function renderTabContent() {
         const container = document.getElementById('tab-content');
@@ -1061,12 +1208,13 @@
             return;
         }
 
+        const todayStr = getLocalDateStr();
         const header = document.createElement('div');
         header.className = "section-header";
         const titleText = currentTab === "REC" ? "DAY 4: RECOVERY & STABILITY" : `${currentTab} SESSION`;
         header.innerHTML = `
             <div class="section-title">${titleText}</div>
-            <input type="date" id="session-date" class="session-date-picker" value="${getLocalDateStr()}">
+            <input type="date" id="session-date" class="session-date-picker" value="${todayStr}" onchange="onSessionDateChange(this.value)">
         `;
         container.appendChild(header);
 
@@ -1137,6 +1285,12 @@
                 `;
             }
 
+            let altCueHtml = '';
+            if (exercise.id === 'curls') {
+                const suggestedCurl = getSuggestedCurlStyle(history, prev);
+                altCueHtml = `<div class="alt-cue-pill">⚡ Today: ${suggestedCurl}</div>`;
+            }
+
             card.innerHTML = `
                 <div class="card-top">
                     <h4 class="exercise-name">${exercise.name}</h4>
@@ -1147,6 +1301,8 @@
                     <span>Last: <span class="prev-data">${prevDisplay}</span></span>
                     <button class="chart-icon-btn" onclick="viewDayCharts('${currentTab}')">Charts</button>
                 </div>
+
+                ${altCueHtml}
 
                 <div class="sets-block-container">
                     <div class="sets-block">
@@ -1163,12 +1319,20 @@
 
                 <div class="card-footer-grid">
                     <input type="number" id="rir_${exercise.id}" class="num-input" placeholder="RIR">
-                    <input type="text" id="notes_${exercise.id}" class="notes-input" placeholder="Notes">
+                    <input type="text" id="notes_${exercise.id}" class="notes-input" placeholder="${exercise.id === 'curls' ? 'Notes (e.g. hammer / standard)' : 'Notes'}">
                     <button id="btn_${exercise.id}" class="save-btn" onclick="handleLogClick('${exercise.id}', ${activeSets})">Log</button>
                 </div>
             `;
             container.appendChild(card);
         });
+
+        // Inline Post-Session Tech-Neck Reset Card
+        if (SESSION_NECK_MAP[currentTab]) {
+            const neckWrapper = document.createElement('div');
+            neckWrapper.id = "session-neck-card";
+            container.appendChild(neckWrapper);
+            renderSessionNeckCard(currentTab, todayStr);
+        }
     }
 
     function handleLogClick(exerciseId, numSets) {
@@ -1626,7 +1790,7 @@
         const currentData = neckLogs[selectedDate] || { items: {}, notes: "", completed: 0 };
 
         const allDates = Object.keys(neckLogs).sort();
-        const totalDaysDone = allDates.filter(d => neckLogs[d] && neckLogs[d].completed >= 4).length;
+        const totalDaysDone = allDates.filter(d => neckLogs[d] && neckLogs[d].completed >= 2).length;
 
         let checkedCount = 0;
         NECK_PROTOCOL.forEach(item => {
@@ -1635,13 +1799,13 @@
         const percent = Math.round((checkedCount / NECK_PROTOCOL.length) * 100);
 
         let checklistHtml = "";
-        NECK_PROTOCOL.forEach(item => {
+        NECK_PROTOCOL.forEach((item, idx) => {
             const isChecked = currentData.items && currentData.items[item.id];
             checklistHtml += `
                 <div class="neck-item-card ${isChecked ? 'completed' : ''}" onclick="toggleNeckCheck('${selectedDate}', '${item.id}')">
                     <div class="neck-checkbox"></div>
                     <div class="neck-item-content">
-                        <span class="neck-item-name">${item.name}</span>
+                        <span class="neck-item-name">${idx + 1}. ${item.name}</span>
                         <span class="neck-item-cue">${item.cue}</span>
                     </div>
                 </div>
@@ -1665,13 +1829,13 @@
                 <div class="dash-metric-card">
                     <div class="metric-label">Completed Sessions</div>
                     <div class="metric-value">${totalDaysDone}</div>
-                    <div class="metric-sub">Consistent reset days</div>
+                    <div class="metric-sub">Days with 2+ drills done</div>
                 </div>
             </div>
 
             <div class="card" style="padding:10px 12px; font-size:0.75rem; color:#888; line-height:1.4;">
-                <strong style="color:#fff;">Clinical Protocol (3–4 min daily):</strong>
-                Perform these 5 drills to pull the cervical spine back over the shoulders, wake up the <em>longus colli</em>, and release suboccipital tension.
+                <strong style="color:#fff;">Auto-Synced With Your Workouts:</strong>
+                2–3 of these drills now show up right at the bottom of your LEGS, PUSH, PULL & REC tabs—checking them there updates this log automatically.
             </div>
 
             <div style="display:flex; flex-direction:column; gap:8px;">
@@ -1957,6 +2121,71 @@
         return Math.max(...log.sets.map(s => (s.w || 0) * (1 + (s.r || 0) / 30)));
     }
 
+    function calculateWeeklyVolume() {
+        const todayStr = getLocalDateStr();
+        const todayMs = new Date(todayStr + "T00:00:00").getTime();
+        const cutoffMs = todayMs - (6 * 24 * 60 * 60 * 1000);
+
+        const groups = {
+            "Chest": { eff: 0, direct: 0 },
+            "Back": { eff: 0, direct: 0 },
+            "Quads": { eff: 0, direct: 0 },
+            "Hams/Glutes": { eff: 0, direct: 0 },
+            "Shoulders": { eff: 0, direct: 0 },
+            "Arms": { eff: 0, direct: 0 },
+            "Abs": { eff: 0, direct: 0 }
+        };
+
+        const MUSCLE_MAP = {
+            squat:            { "Quads": 1 },
+            kb_reverse_lunge: { "Quads": 1, "Hams/Glutes": 0.5 },
+            rdl:              { "Hams/Glutes": 1 },
+            calf_core:        { "Abs": 1 },
+            swings:           { "Hams/Glutes": 0.5 },
+            incline_bench:    { "Chest": 1, "Shoulders": 0.5, "Arms": 0.5 },
+            ohp:              { "Shoulders": 1, "Arms": 0.5 },
+            kb_push_press:    { "Shoulders": 1, "Arms": 0.5 },
+            pushups:          { "Chest": 1, "Arms": 0.5 },
+            lateral_raises:   { "Shoulders": 1 },
+            tricep_ext:       { "Arms": 1 },
+            chins:            { "Back": 1, "Arms": 0.5 },
+            pendlay:          { "Back": 1, "Arms": 0.5 },
+            band_pulldown:    { "Back": 1 },
+            rear_delt:        { "Shoulders": 1, "Back": 0.5 },
+            shrugs:           { "Back": 1 },
+            curls:            { "Arms": 1 },
+            hanging_raises:   { "Abs": 1 },
+            tgu:              { "Shoulders": 0.5, "Abs": 0.5 },
+            suitcase_carry:   { "Abs": 0.5 }
+        };
+
+        trainingLog.forEach(entry => {
+            if (!entry.date) return;
+            const entryMs = new Date(entry.date + "T00:00:00").getTime();
+            if (isNaN(entryMs) || entryMs < cutoffMs || entryMs > todayMs) return;
+
+            const mapping = MUSCLE_MAP[entry.exerciseId];
+            if (!mapping) return;
+
+            let completedSets = 0;
+            if (entry.sets && Array.isArray(entry.sets)) {
+                completedSets = entry.sets.filter(s => (s.r || 0) > 0).length;
+            } else {
+                completedSets = 1;
+            }
+            if (completedSets <= 0) return;
+
+            Object.entries(mapping).forEach(([muscle, weight]) => {
+                if (groups[muscle]) {
+                    groups[muscle].eff += completedSets * weight;
+                    if (weight === 1) groups[muscle].direct += completedSets;
+                }
+            });
+        });
+
+        return groups;
+    }
+
     // --- DASHBOARD & STACKED CHARTS ---
     function renderDashboard(container) {
         const totalWorkouts = new Set(trainingLog.map(i => `${i.date}_${i.day}`)).size;
@@ -1978,6 +2207,26 @@
         });
 
         const improvingRatio = evaluatedCount > 0 ? `${improvingCount}/${evaluatedCount}` : "0/0";
+
+        // Build Weekly Volume Bars HTML
+        const weeklyVol = calculateWeeklyVolume();
+        let volumeRowsHtml = "";
+        Object.entries(weeklyVol).forEach(([muscle, counts]) => {
+            const eff = round1(counts.eff);
+            const pct = Math.min(100, Math.round((eff / 16) * 100));
+            const isLow = eff > 0 && eff < 6;
+            volumeRowsHtml += `
+                <div class="volume-row">
+                    <div class="volume-label-row">
+                        <span class="volume-muscle">${muscle}</span>
+                        <span class="volume-nums">${eff} eff <span class="volume-direct-tag">(${counts.direct} direct)</span></span>
+                    </div>
+                    <div class="volume-track">
+                        <div class="volume-fill ${isLow ? 'low' : ''}" style="width:${pct}%;"></div>
+                    </div>
+                </div>
+            `;
+        });
 
         const dayExercises = ROUTINE[chartDay] || ROUTINE.LEGS;
 
@@ -2029,6 +2278,15 @@
                     <div class="metric-label">Exercises improving</div>
                     <div class="metric-value">${improvingRatio}</div>
                 </div>
+            </div>
+
+            <!-- Weekly Muscle Volume Bar -->
+            <div class="volume-card">
+                <div class="card-top">
+                    <span class="exercise-name" style="font-size:0.85rem;">Weekly Muscle Volume (Last 7 Days)</span>
+                    <span class="exercise-target">Scale: 16 sets</span>
+                </div>
+                ${volumeRowsHtml}
             </div>
 
             <div class="day-toggle-bar">
