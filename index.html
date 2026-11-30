@@ -113,9 +113,9 @@
             background: var(--surface-color); border: 1px solid var(--surface-border);
             border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
         }
-        .card-top { display: flex; justify-content: space-between; align-items: baseline; }
+        .card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
         .exercise-name { font-size: 0.95rem; font-weight: 600; margin: 0; }
-        .exercise-target { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 500; }
+        .exercise-target { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 500; text-align: right; }
         
         .prev-reference {
             background: #090909; border-radius: 6px; padding: 6px 10px;
@@ -622,8 +622,8 @@
         ],
         PUSH: [
             { name: "KB Halos (6 kg)", cue: "2 rounds × 8–10 reps (slow, orbit tight around head)" },
-            { name: "Doorway Pec Stretch", cue: "2 × 20–30 sec (open chest, focus on left shoulder)" },
-            { name: "Wrist & Scapular Prep", cue: "15–20 sec circles (prep wrists and pack shoulders)" }
+            { name: "Band Pull-Aparts", cue: "2 × 15 reps (wake up upper back, stabilize left shoulder)" },
+            { name: "Wrist & Scapular Prep", cue: "15–20 sec circles (do doorway pec stretch post-session)" }
         ],
         PULL: [
             { name: "Cat-Cow Spine Waves", cue: "2 rounds × 6–8 reps (mobilize thoracic spine)" },
@@ -671,19 +671,18 @@
             { id: "kb_reverse_lunge", name: "KB Reverse Lunge", target: "2 × 8–10 / leg (Goblet hold)", sets: 2 },
             { id: "rdl", name: "Barbell Romanian Deadlift", target: "2 × 8–10 reps (Top + Back-off)", sets: 2, backoff: true },
             { id: "calf_core", name: "Standing Calf + Deadbug", target: "2 × 15 / 10 side", sets: 2 },
-            { id: "swings", name: "2-Hand KB Swings (Finisher)", target: "5 × 10 EMOM (50 reps)", sets: 5 }
+            { id: "swings", name: "2-Hand KB Swings (Finisher)", target: "3–5 × 10 EMOM (Stop at 3 if back tight)", sets: 5 }
         ],
         PUSH: [
-           
-            { id: "incline_bench", name: "Incline Barbell Bench (15–30°)", target: "2 × 6–8 reps (Top + Back-off)", sets: 2, backoff: true },
+            { id: "incline_bench", name: "Incline Barbell Bench (15–30°)", target: "3 × 6–8 reps (1 Top + 2 Back-off)", sets: 3, backoff: true },
             { id: "ohp", name: "Standing Barbell OHP", target: "2 × 6–8 reps (Top + Back-off)", sets: 2, backoff: true },
-            { id: "pushups", name: "Deep Parallette Push-ups", target: "2 × 8–12 reps (Deep Stretch)", sets: 2 },
+            { id: "pushups", name: "Elevated / Floor Push-ups", target: "2 × 8–12 reps (Or Band Flyes)", sets: 2 },
             { id: "lateral_raises", name: "Dumbbell Lateral Raises", target: "2 × 12–15 reps", sets: 2 },
             { id: "tricep_ext", name: "Triceps Ext (Skull Crushers / KB)", target: "2 × 10–12 reps", sets: 2 }
         ],
         PULL: [
             { id: "chins", name: "Chin-ups / Band Assisted", target: "2 × 5–8 reps (Start Fresh)", sets: 2 },
-            { id: "pendlay", name: "Barbell Pendlay Row", target: "2 × 6–8 reps (Top + Back-off)", sets: 2, backoff: true },
+            { id: "pendlay", name: "Barbell Pendlay Row", target: "2 × 6–8 reps (Strict Squeeze · Top + Back-off)", sets: 2, backoff: true },
             { id: "band_pulldown", name: "Band Straight-Arm Pulldown", target: "2 × 12–15 reps (Lat Stretch)", sets: 2 },
             { id: "rear_delt", name: "Dumbbell Rear-Delt Fly", target: "2 × 12–15 reps", sets: 2 },
             { id: "shrugs", name: "Barbell or DB Shrugs", target: "2 × 10–15 reps (Pause at top)", sets: 2 },
@@ -916,7 +915,6 @@
             btn.classList.toggle('active', matches);
         });
 
-        // Hide timer on Weight, Stats, Neck, and Diet tabs
         const dock = document.getElementById('rest-dock');
         if (dock) {
             dock.style.display = (tab === "WEIGHT" || tab === "DASH" || tab === "NECK" || tab === "DIET") ? "none" : "flex";
@@ -952,13 +950,7 @@
                     hintEl.textContent = `⚡ Back-off: ${backoffWeight}kg (-10%)`;
                 }
 
-                const el2 = document.getElementById(`w_${exerciseId}_s2`);
-                if (el2 && (!el2.value || el2.dataset.autoFilled === "true")) {
-                    el2.value = backoffWeight;
-                    el2.dataset.autoFilled = "true";
-                }
-
-                for (let s = 3; s <= 6; s++) {
+                for (let s = 2; s <= 6; s++) {
                     const el = document.getElementById(`w_${exerciseId}_s${s}`);
                     if (el && (!el.value || el.dataset.autoFilled === "true")) {
                         el.value = backoffWeight;
@@ -1024,6 +1016,14 @@
             .replace(/'/g, "&#039;");
     }
 
+    function sortExerciseHistory(logs) {
+        return [...logs].sort((a, b) => {
+            const dateDiff = new Date(a.date) - new Date(b.date);
+            if (dateDiff !== 0) return dateDiff;
+            return String(a.id).localeCompare(String(b.id));
+        });
+    }
+
     // --- RENDER ROUTINE / LOG TABS ---
     function renderTabContent() {
         const container = document.getElementById('tab-content');
@@ -1054,7 +1054,7 @@
         const titleText = currentTab === "REC" ? "DAY 4: RECOVERY & STABILITY" : `${currentTab} SESSION`;
         header.innerHTML = `
             <div class="section-title">${titleText}</div>
-            <input type="date" id="session-date" class="session-date-picker" value="${new Date().toISOString().split('T')[0]}">
+            <input type="date" id="session-date" class="session-date-picker" value="${getLocalDateStr()}">
         `;
         container.appendChild(header);
 
@@ -1090,7 +1090,7 @@
             const card = document.createElement('div');
             card.className = "card";
 
-            const history = trainingLog.filter(item => item.exerciseId === exercise.id);
+            const history = sortExerciseHistory(trainingLog.filter(item => item.exerciseId === exercise.id));
             const prev = history.length > 0 ? history[history.length - 1] : null;
             const prevDisplay = formatPreviousLog(prev);
 
@@ -1110,7 +1110,7 @@
                 let tagLabel = `Set ${s}`;
                 if (exercise.backoff) {
                     if (s === 1) tagLabel = "Top S1";
-                    else if (s === 2) tagLabel = "Back S2";
+                    else tagLabel = `Back S${s}`;
                 }
 
                 if (activeSets === 1) tagLabel = "Working";
@@ -1118,7 +1118,7 @@
                 setsHtml += `
                     <div class="set-row">
                         <span class="set-tag">${tagLabel}</span>
-                        <input type="number" step="0.5" id="w_${exercise.id}_s${s}" class="num-input" placeholder="${defaultWeight ? defaultWeight + ' kg' : 'kg'}" oninput="autoPropagateWeight('${exercise.id}', ${s}, this.value)" onchange="markManualWeight(this)">
+                        <input type="number" step="0.25" id="w_${exercise.id}_s${s}" class="num-input" placeholder="${defaultWeight ? defaultWeight + ' kg' : 'kg'}" oninput="autoPropagateWeight('${exercise.id}', ${s}, this.value)" onchange="markManualWeight(this)">
                         <span class="set-x">×</span>
                         <input type="number" id="r_${exercise.id}_s${s}" class="num-input" placeholder="reps/m">
                     </div>
@@ -1256,7 +1256,6 @@
         const statusText = diffCal >= 0 ? `${diffCal} kcal left` : `+${Math.abs(diffCal)} kcal over`;
         const isGoalMet = totalCal >= targetCal;
 
-        // Today's Logged Foods HTML
         let loggedHtml = "";
         if (entries.length === 0) {
             loggedHtml = `<div style="color:#555; font-size:0.75rem; padding:4px 0;">No foods logged for ${selectedDietDate}. Tap a food below to add.</div>`;
@@ -1285,7 +1284,6 @@
             });
         }
 
-        // Preset Foods List HTML (filtered & scaled by multiplier)
         const query = dietSearchQuery.trim().toLowerCase();
         const filteredFoods = DIET_FOODS.filter(f => !query || f.name.toLowerCase().includes(query));
         const mult = dietServingMultiplier > 0 ? dietServingMultiplier : 1;
@@ -1313,7 +1311,6 @@
             });
         }
 
-        // Recent 7 days summary
         const recentDates = Object.keys(dietLogs)
             .filter(d => getDietEntriesForDate(d).length > 0)
             .sort((a, b) => new Date(b) - new Date(a))
@@ -1356,7 +1353,6 @@
                 <input type="date" id="diet-date-select" class="session-date-picker" value="${selectedDietDate}" onchange="changeDietDate(this.value)">
             </div>
 
-            <!-- Daily Calories & Macros Summary Card -->
             <div class="card">
                 <div class="card-top" style="align-items:center;">
                     <div>
@@ -1406,7 +1402,6 @@
                 </div>
             </div>
 
-            <!-- Today's Food Log -->
             <div class="card">
                 <div class="card-top">
                     <span class="exercise-name">Logged Today</span>
@@ -1417,7 +1412,6 @@
                 </div>
             </div>
 
-            <!-- Preset Quick-Add Foods -->
             <div class="card">
                 <div class="card-top">
                     <span class="exercise-name">Quick-Add Foods</span>
@@ -1615,15 +1609,13 @@
 
     // --- DAILY TECH-NECK TAB ---
     function renderNeckTab(container) {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getLocalDateStr();
         const selectedDate = document.getElementById('neck-date-select') ? document.getElementById('neck-date-select').value : todayStr;
         const currentData = neckLogs[selectedDate] || { items: {}, notes: "", completed: 0 };
 
-        // Calculate Streak & Totals
         const allDates = Object.keys(neckLogs).sort();
         const totalDaysDone = allDates.filter(d => neckLogs[d] && neckLogs[d].completed >= 4).length;
 
-        // Calculate progress percentage
         let checkedCount = 0;
         NECK_PROTOCOL.forEach(item => {
             if (currentData.items && currentData.items[item.id]) checkedCount++;
@@ -1676,7 +1668,7 @@
 
             <div class="card" style="margin-top:10px;">
                 <span class="exercise-name" style="font-size:0.8rem;">Daily Posture Notes</span>
-                <input type="text" id="neck-notes-input" class="notes-input" style="width:100%;" placeholder="e.g. traps looser today, chin staying back" value="${currentData.notes || ''}" onblur="saveNeckNotes('${selectedDate}', this.value)">
+                <input type="text" id="neck-notes-input" class="notes-input" style="width:100%;" placeholder="e.g. traps looser today, chin staying back" value="${escapeHtml(currentData.notes || '')}" onblur="saveNeckNotes('${selectedDate}', this.value)">
             </div>
         `;
     }
@@ -1685,10 +1677,8 @@
         const currentData = neckLogs[dateStr] || { items: {}, notes: "", completed: 0 };
         if (!currentData.items) currentData.items = {};
 
-        // Toggle state
         currentData.items[itemId] = !currentData.items[itemId];
 
-        // Recalculate completed count
         let count = 0;
         NECK_PROTOCOL.forEach(item => {
             if (currentData.items[item.id]) count++;
@@ -1697,7 +1687,6 @@
         currentData.date = dateStr;
         currentData.timestamp = Date.now();
 
-        // Save to Firebase and Local Cache
         neckLogs[dateStr] = currentData;
         localStorage.setItem('neck_log_cache', JSON.stringify(neckLogs));
         neckDbRef.child(dateStr).set(currentData);
@@ -1776,8 +1765,8 @@
                     <span class="exercise-target">Daily morning</span>
                 </div>
                 <div class="weight-input-grid">
-                    <input type="date" id="bw-date" class="session-date-picker" value="${new Date().toISOString().split('T')[0]}" style="width:100%;">
-                    <input type="number" step="0.1" id="bw-weight" class="num-input" placeholder="kg (e.g. 78.5)">
+                    <input type="date" id="bw-date" class="session-date-picker" value="${getLocalDateStr()}" style="width:100%;">
+                    <input type="number" step="0.05" id="bw-weight" class="num-input" placeholder="kg (e.g. 76.8)">
                     <button class="save-btn" onclick="saveWeightEntry()">Log</button>
                 </div>
             </div>
@@ -1952,6 +1941,19 @@
         });
     }
 
+    function getBestSetScore(log) {
+        if (!log.sets || !Array.isArray(log.sets) || log.sets.length === 0) {
+            return log.weight || 0;
+        }
+        const totalWeight = log.sets.reduce((sum, s) => sum + (s.w || 0), 0);
+        if (totalWeight === 0) {
+            // Bodyweight exercise: score by total reps across sets
+            return log.sets.reduce((sum, s) => sum + (s.r || 0), 0);
+        }
+        // Weighted exercise: score by highest estimated 1RM
+        return Math.max(...log.sets.map(s => (s.w || 0) * (1 + (s.r || 0) / 30)));
+    }
+
     // --- DASHBOARD & STACKED CHARTS ---
     function renderDashboard(container) {
         const totalWorkouts = new Set(trainingLog.map(i => `${i.date}_${i.day}`)).size;
@@ -1963,12 +1965,12 @@
         Object.values(ROUTINE).forEach(list => list.forEach(ex => allExerciseIds.push(ex.id)));
 
         allExerciseIds.forEach(id => {
-            const logs = trainingLog.filter(l => l.exerciseId === id);
+            const logs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === id));
             if (logs.length >= 2) {
                 evaluatedCount++;
-                const firstWeight = logs[0].weight;
-                const lastWeight = logs[logs.length - 1].weight;
-                if (lastWeight > firstWeight) improvingCount++;
+                const firstScore = getBestSetScore(logs[0]);
+                const lastScore = getBestSetScore(logs[logs.length - 1]);
+                if (lastScore > firstScore) improvingCount++;
             }
         });
 
@@ -1986,7 +1988,7 @@
                 <div class="chart-card-stacked">
                     <div class="chart-card-header">
                         <span class="chart-card-title">${ex.name}</span>
-                        <span class="chart-card-pr">${peak > 0 ? 'Peak: ' + peak + ' kg' : 'No logs yet'}</span>
+                        <span class="chart-card-pr">${peak > 0 ? 'Peak: ' + peak + ' kg' : 'Bodyweight / Time'}</span>
                     </div>
                     <div class="chart-canvas-box">
                         <canvas id="canvas_${ex.id}"></canvas>
@@ -2011,7 +2013,6 @@
                 </div>
             </div>
 
-            <!-- Day Toggle Bar for Stacked Charts: 4 Days -->
             <div class="day-toggle-bar">
                 <button class="day-toggle-btn ${chartDay === 'LEGS' ? 'active' : ''}" onclick="selectChartDay('LEGS')">LEGS</button>
                 <button class="day-toggle-btn ${chartDay === 'PUSH' ? 'active' : ''}" onclick="selectChartDay('PUSH')">PUSH</button>
@@ -2032,7 +2033,7 @@
         });
 
         const recentContainer = document.getElementById('recent-list');
-        const reversedLog = [...trainingLog].reverse().slice(0, 8);
+        const reversedLog = sortExerciseHistory(trainingLog).reverse().slice(0, 8);
 
         if (reversedLog.length === 0) {
             recentContainer.innerHTML = `<div style="color: #444; font-size: 0.75rem;">No workouts completed yet.</div>`;
@@ -2069,9 +2070,7 @@
             if (!canvas) return;
 
             const ctx = canvas.getContext('2d');
-            const exLogs = trainingLog
-                .filter(l => l.exerciseId === ex.id)
-                .sort((a, b) => new Date(a.date) - new Date(b.date));
+            const exLogs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === ex.id));
 
             const labels = exLogs.map((l, idx) => {
                 const parts = l.date.split('-');
