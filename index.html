@@ -670,7 +670,7 @@
             { id: "squat", name: "Barbell Back Squat", target: "2 × 6–8 reps (Top + Back-off)", sets: 2, backoff: true },
             { id: "kb_reverse_lunge", name: "KB Reverse Lunge", target: "2 × 8–10 / leg (Goblet hold)", sets: 2 },
             { id: "rdl", name: "Barbell Romanian Deadlift", target: "2 × 8–10 reps (Top + Back-off)", sets: 2, backoff: true },
-            { id: "calf_core", name: "Standing Calf + Deadbug", target: "2 × 15 / 10 side", sets: 2 },
+            { id: "calf_core", name: "Standing Calf + Deadbug / Hollow", target: "2 × 15 calf / 10 deadbug + 25s hollow", sets: 2 },
             { id: "swings", name: "2-Hand KB Swings (Finisher)", target: "3–5 × 10 EMOM (Stop at 3 if back tight)", sets: 5 }
         ],
         PUSH: [
@@ -686,7 +686,8 @@
             { id: "band_pulldown", name: "Band Straight-Arm Pulldown", target: "2 × 12–15 reps (Lat Stretch)", sets: 2 },
             { id: "rear_delt", name: "Dumbbell Rear-Delt Fly", target: "2 × 12–15 reps", sets: 2 },
             { id: "shrugs", name: "Barbell or DB Shrugs", target: "2 × 10–15 reps (Pause at top)", sets: 2 },
-            { id: "curls", name: "Barbell / DB Bicep Curls", target: "2 × 8–12 reps", sets: 2 }
+            { id: "curls", name: "Barbell / DB Bicep Curls", target: "2 × 8–12 reps", sets: 2 },
+            { id: "hanging_raises", name: "Hanging Knee / Leg Raises", target: "2 × 10–15 reps (Slow · Tight Boxer Core)", sets: 2 }
         ],
         REC: [
             { id: "tgu", name: "Turkish Get-Up", target: "3–5 reps / side (Slow & Methodical)", sets: 1 },
@@ -698,6 +699,17 @@
     function getLocalDateStr() {
         const now = new Date();
         return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    }
+
+    function getMondayStr(dateStr) {
+        const d = new Date(dateStr + "T00:00:00");
+        const day = d.getDay();
+        const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+        d.setDate(diff);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${dd}`;
     }
 
     let currentTab = "LEGS";
@@ -1711,11 +1723,7 @@
 
         const weeklyGroups = {};
         sortedLogs.forEach(entry => {
-            const d = new Date(entry.date + "T00:00:00");
-            const day = d.getDay();
-            const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-            const monday = new Date(d.setDate(diff)).toISOString().split('T')[0];
-
+            const monday = getMondayStr(entry.date);
             if (!weeklyGroups[monday]) weeklyGroups[monday] = [];
             weeklyGroups[monday].push(entry.weight);
         });
@@ -1854,10 +1862,7 @@
         const dailyWeights = dailyLogs.map(l => l.weight);
 
         const weeklyDataMapped = allDates.map(dateStr => {
-            const d = new Date(dateStr + "T00:00:00");
-            const day = d.getDay();
-            const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-            const monday = new Date(d.setDate(diff)).toISOString().split('T')[0];
+            const monday = getMondayStr(dateStr);
             const match = weeklyAverages.find(w => w.weekStart === monday);
             return match ? match.avg : null;
         });
@@ -1947,10 +1952,8 @@
         }
         const totalWeight = log.sets.reduce((sum, s) => sum + (s.w || 0), 0);
         if (totalWeight === 0) {
-            // Bodyweight exercise: score by total reps across sets
             return log.sets.reduce((sum, s) => sum + (s.r || 0), 0);
         }
-        // Weighted exercise: score by highest estimated 1RM
         return Math.max(...log.sets.map(s => (s.w || 0) * (1 + (s.r || 0) / 30)));
     }
 
@@ -1981,14 +1984,29 @@
         let chartsHtml = "";
         dayExercises.forEach(ex => {
             const exLogs = trainingLog.filter(l => l.exerciseId === ex.id);
-            let peak = 0;
-            exLogs.forEach(l => { if (l.weight > peak) peak = l.weight; });
+            const hasWeight = exLogs.some(l => l.weight > 0);
+
+            let peakText = 'No logs yet';
+            if (exLogs.length > 0) {
+                if (hasWeight) {
+                    let peak = 0;
+                    exLogs.forEach(l => { if (l.weight > peak) peak = l.weight; });
+                    peakText = `Peak: ${peak} kg`;
+                } else {
+                    let peakReps = 0;
+                    exLogs.forEach(l => {
+                        const tot = (l.sets || []).reduce((sum, s) => sum + (s.r || 0), 0);
+                        if (tot > peakReps) peakReps = tot;
+                    });
+                    peakText = `Peak: ${peakReps} reps`;
+                }
+            }
 
             chartsHtml += `
                 <div class="chart-card-stacked">
                     <div class="chart-card-header">
                         <span class="chart-card-title">${ex.name}</span>
-                        <span class="chart-card-pr">${peak > 0 ? 'Peak: ' + peak + ' kg' : 'Bodyweight / Time'}</span>
+                        <span class="chart-card-pr">${peakText}</span>
                     </div>
                     <div class="chart-canvas-box">
                         <canvas id="canvas_${ex.id}"></canvas>
@@ -2071,13 +2089,22 @@
 
             const ctx = canvas.getContext('2d');
             const exLogs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === ex.id));
+            const hasWeight = exLogs.some(l => l.weight > 0);
+            const unit = hasWeight ? 'kg' : 'reps';
 
             const labels = exLogs.map((l, idx) => {
                 const parts = l.date.split('-');
                 if (parts.length === 3) return `S${idx + 1} (${parts[1]}/${parts[2]})`;
                 return `S${idx + 1}`;
             });
-            const dataPoints = exLogs.map(l => l.weight);
+
+            const dataPoints = exLogs.map(l => {
+                if (hasWeight) return l.weight;
+                if (l.sets && Array.isArray(l.sets)) {
+                    return l.sets.reduce((sum, s) => sum + (s.r || 0), 0);
+                }
+                return 0;
+            });
 
             const displayLabels = labels.length > 0 ? labels : ['S1', 'S2', 'S3', 'S4'];
             const displayData = dataPoints.length > 0 ? dataPoints : [0, 0, 0, 0];
@@ -2087,7 +2114,7 @@
                 data: {
                     labels: displayLabels,
                     datasets: [{
-                        label: 'Top Set (kg)',
+                        label: hasWeight ? 'Top Set (kg)' : 'Total Reps',
                         data: displayData,
                         borderColor: '#ffffff',
                         backgroundColor: 'rgba(255, 255, 255, 0.04)',
@@ -2114,7 +2141,7 @@
                             padding: 8,
                             displayColors: false,
                             callbacks: {
-                                label: (context) => `${context.parsed.y} kg`
+                                label: (context) => `${context.parsed.y} ${unit}`
                             }
                         }
                     },
@@ -2131,7 +2158,7 @@
                             ticks: { 
                                 color: '#555', 
                                 font: { size: 9 },
-                                callback: (val) => `${val}kg`
+                                callback: (val) => `${val}${hasWeight ? 'kg' : ''}`
                             }
                         }
                     }
