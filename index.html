@@ -163,6 +163,12 @@
             padding: 5px 10px; font-size: 0.72rem; color: #ddd; font-family: monospace;
         }
 
+        /* Auto Warm-up Ramp Line */
+        .warmup-ramp-line {
+            font-size: 0.68rem; color: #999; font-family: monospace;
+            padding: 2px 4px 0 4px; letter-spacing: 0.01em;
+        }
+
         /* Sets block with dynamic controls */
         .sets-block-container {
             display: flex; flex-direction: column; gap: 6px;
@@ -692,12 +698,13 @@
     const dietDbRef = database.ref('workout_tracker/diet_logs');
     const dietTargetDbRef = database.ref('workout_tracker/diet_target');
 
-    // Home Gym Equipment Constants (for Deload Auto-Calculator)
+    // Home Gym Equipment Constants (for Deload & Warm-Up Ramp Auto-Calculators)
     const BARBELL_BASE_KG = 20;
     const PLATES_PER_SIDE = [25, 15, 10, 5, 2.5, 1.75, 0.5];
     const KETTLEBELLS_KG = [6, 12, 20];
 
     const BARBELL_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay", "shrugs"];
+    const WARMUP_RAMP_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay"];
     const KB_EXERCISES = ["kb_reverse_lunge", "swings", "tgu", "suitcase_carry", "kb_push_press"];
 
     const WARMUPS = {
@@ -829,7 +836,7 @@
     let restSecondsRemaining = 0;
     let sharedAudioCtx = null;
 
-    // --- DELOAD SOLVER FOR YOUR EXACT EQUIPMENT ---
+    // --- DELOAD & WARM-UP RAMP SOLVERS FOR YOUR EXACT EQUIPMENT ---
     function getAllBarbellCombos() {
         const combos = [];
         const n = PLATES_PER_SIDE.length;
@@ -864,7 +871,6 @@
                 bestDiff = diff;
                 best = combo;
             } else if (Math.abs(diff - bestDiff) <= 0.001) {
-                // Tie-breaker: fewer plates per side, then slightly lighter
                 if (combo.sidePlates.length < best.sidePlates.length) {
                     best = combo;
                 } else if (combo.sidePlates.length === best.sidePlates.length && combo.total < best.total) {
@@ -906,7 +912,6 @@
     function getDeloadPrescription(exercise, prev) {
         const lastW = getLastTopWeight(prev);
 
-        // Bodyweight / Band / Cardio Moves
         if (exercise.id === "chins") {
             return { weight: null, label: "Use Band Assist · 1–2 easy sets (RIR 3–4)" };
         }
@@ -929,7 +934,6 @@
 
         const raw70 = lastW * 0.70;
 
-        // Barbell Lifts
         if (BARBELL_EXERCISES.includes(exercise.id)) {
             const match = findBestBarbellDeload(raw70);
             const isCappedAtBar = raw70 < BARBELL_BASE_KG;
@@ -937,17 +941,52 @@
             return { weight: match.weight, label: `${match.weight} kg (${note})` };
         }
 
-        // Kettlebell Lifts
         if (KB_EXERCISES.includes(exercise.id)) {
             const kb = findBestKBDeload(raw70);
             const setsNote = exercise.id === "swings" ? "2 × 10 EMOM" : "1–2 easy sets";
             return { weight: kb, label: `${kb} kg KB · ${setsNote}` };
         }
 
-        // Dumbbell / Plate Isolations & Calves
         let rounded = Math.round(raw70 * 2) / 2;
         if (rounded < 1.75) rounded = 1.75;
         return { weight: rounded, label: `${rounded} kg · 1–2 easy sets (RIR 3–4)` };
+    }
+
+    // Auto Warm-up Ramp using 20 kg bar + 5 kg steps ([25, 15, 10, 5, 2.5])
+    function getWarmupRampText(workingWeight) {
+        const w = parseFloat(workingWeight) || 0;
+        if (w <= 22.5) {
+            return "Warm-up: Bar (20kg) × 6–8";
+        }
+        if (w <= 27.5) {
+            return "Warm-up: Bar (20kg) × 6–8";
+        }
+        if (w <= 42.5) {
+            let mid = Math.round((w * 0.75) / 5) * 5;
+            if (mid <= 20) mid = 25;
+            if (mid >= w - 2.5) mid -= 5;
+            if (mid <= 20) return "Warm-up: Bar (20kg) × 6–8";
+            return `Warm-up: Bar×6 · ${mid}×3`;
+        }
+
+        let s1 = Math.max(25, Math.round((w * 0.55) / 5) * 5);
+        let s2 = Math.round((w * 0.82) / 5) * 5;
+        if (s2 >= w - 2.5) s2 -= 5;
+        if (s1 >= s2) {
+            if (s2 <= 20) return "Warm-up: Bar (20kg) × 6–8";
+            return `Warm-up: Bar×6 · ${s2}×3`;
+        }
+        return `Warm-up: Bar×6 · ${s1}×3 · ${s2}×2`;
+    }
+
+    function updateWarmupRamp(exerciseId, workingWeight) {
+        const el = document.getElementById(`ramp_${exerciseId}`);
+        if (!el) return;
+        let w = parseFloat(workingWeight);
+        if (isNaN(w) || w <= 0) {
+            w = parseFloat(el.dataset.defaultWeight) || 0;
+        }
+        el.textContent = `⚡ ${getWarmupRampText(w)}`;
     }
 
     function toggleDeloadMode() {
@@ -965,6 +1004,7 @@
                 el.dataset.autoFilled = "false";
             }
         }
+        updateWarmupRamp(exerciseId, weight);
     }
 
     function unlockIOSAudio() {
@@ -1192,6 +1232,8 @@
         const hintEl = document.getElementById(`hint_${exerciseId}`);
 
         if (setIndex === 1) {
+            updateWarmupRamp(exerciseId, valNum);
+
             if (!isNaN(valNum) && valNum > 0 && isBackoff) {
                 const backoffWeight = Math.round((valNum * 0.90) * 2) / 2;
                 
@@ -1497,6 +1539,14 @@
                 altCueHtml = `<div class="alt-cue-pill">⚡ Today: ${suggestedCurl}</div>`;
             }
 
+            let warmupRampHtml = '';
+            if (WARMUP_RAMP_EXERCISES.includes(exercise.id)) {
+                const rampTargetWeight = (isDeloadMode && deloadInfo && deloadInfo.weight !== null)
+                    ? deloadInfo.weight
+                    : getLastTopWeight(prev);
+                warmupRampHtml = `<div id="ramp_${exercise.id}" data-default-weight="${rampTargetWeight}" class="warmup-ramp-line">⚡ ${getWarmupRampText(rampTargetWeight)}</div>`;
+            }
+
             card.innerHTML = `
                 <div class="card-top">
                     <h4 class="exercise-name">${exercise.name}</h4>
@@ -1512,6 +1562,7 @@
                 ${altCueHtml}
 
                 <div class="sets-block-container">
+                    ${warmupRampHtml}
                     <div class="sets-block">
                         ${setsHtml}
                     </div>
