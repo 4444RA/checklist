@@ -59,7 +59,7 @@
             color: var(--text-secondary); font-size: 0.78rem; border-radius: 6px; padding: 4px 7px;
         }
 
-        /* Deload Toggle & Pills */
+        /* Deload & Target Pills */
         .deload-toggle-btn {
             background: #141414; border: 1px solid #2e2e2e; color: #888;
             font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em;
@@ -76,6 +76,11 @@
         .deload-target-pill {
             background: #151515; border: 1px solid #3a3a3a; border-radius: 6px;
             padding: 6px 10px; font-size: 0.72rem; color: #ffffff; font-family: monospace;
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        }
+        .target-pill {
+            background: #0f120f; border: 1px solid #2a332a; border-radius: 6px;
+            padding: 6px 10px; font-size: 0.72rem; color: #e6f4e6; font-family: monospace;
             display: flex; justify-content: space-between; align-items: center; gap: 8px;
         }
         .deload-fill-btn {
@@ -149,12 +154,17 @@
         
         .prev-reference {
             background: #090909; border-radius: 6px; padding: 6px 10px;
-            font-size: 0.75rem; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center;
+            font-size: 0.75rem; color: var(--text-secondary); display: flex; justify-content: space-between; align-items: center; gap: 8px;
         }
         .prev-data { color: #ccc; font-family: monospace; font-size: 0.75rem; }
+        .deload-tag-mini {
+            color: #888; font-size: 0.64rem; border: 1px solid #333; padding: 1px 4px;
+            border-radius: 3px; margin-left: 4px;
+        }
         .chart-icon-btn {
             background: transparent; border: none; color: #fff;
             cursor: pointer; font-size: 0.7rem; padding: 2px 4px; text-decoration: underline; opacity: 0.6;
+            flex-shrink: 0;
         }
         .chart-icon-btn:hover { opacity: 1; }
 
@@ -698,7 +708,7 @@
     const dietDbRef = database.ref('workout_tracker/diet_logs');
     const dietTargetDbRef = database.ref('workout_tracker/diet_target');
 
-    // Home Gym Equipment Constants (for Deload & Warm-Up Ramp Auto-Calculators)
+    // Home Gym Equipment Constants (for Progression, Deload & Warm-Up Ramp)
     const BARBELL_BASE_KG = 20;
     const PLATES_PER_SIDE = [25, 15, 10, 5, 2.5, 1.75, 0.5];
     const KETTLEBELLS_KG = [6, 12, 20];
@@ -706,6 +716,29 @@
     const BARBELL_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay", "shrugs"];
     const WARMUP_RAMP_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay"];
     const KB_EXERCISES = ["kb_reverse_lunge", "swings", "tgu", "suitcase_carry", "kb_push_press"];
+
+    const REP_RANGES = {
+        squat:            { min: 6, max: 8, minJump: 1.0 },
+        rdl:              { min: 8, max: 10, minJump: 1.5 },
+        incline_bench:    { min: 6, max: 8, minJump: 1.0 },
+        ohp:              { min: 6, max: 8, minJump: 1.0 },
+        pendlay:          { min: 6, max: 8, minJump: 1.0 },
+        shrugs:           { min: 10, max: 15, minJump: 1.5 },
+        kb_reverse_lunge: { min: 8, max: 10 },
+        swings:           { min: 10, max: 10 },
+        calf_core:        { min: 12, max: 15, minJump: 2.5 },
+        lateral_raises:   { min: 12, max: 15, minJump: 0.5 },
+        rear_delt:        { min: 12, max: 15, minJump: 0.5 },
+        tricep_ext:       { min: 10, max: 12, minJump: 1.0 },
+        curls:            { min: 8, max: 12, minJump: 1.0 },
+        chins:            { min: 5, max: 8 },
+        pushups:          { min: 8, max: 12 },
+        band_pulldown:    { min: 12, max: 15 },
+        hanging_raises:   { min: 10, max: 15 },
+        tgu:              { min: 3, max: 5 },
+        suitcase_carry:   { min: 30, max: 40 },
+        brisk_walk:       { min: 20, max: 30 }
+    };
 
     const WARMUPS = {
         LEGS: [
@@ -836,7 +869,15 @@
     let restSecondsRemaining = 0;
     let sharedAudioCtx = null;
 
-    // --- DELOAD & WARM-UP RAMP SOLVERS FOR YOUR EXACT EQUIPMENT ---
+    // --- DELOAD DETECTION HELPER ---
+    function isDeloadLog(log) {
+        if (!log) return false;
+        if (log.isDeload === true) return true;
+        const n = (log.notes || '').toLowerCase();
+        return n.includes('deload');
+    }
+
+    // --- BARBELL & KB PLATE MATH ---
     function getAllBarbellCombos() {
         const combos = [];
         const n = PLATES_PER_SIDE.length;
@@ -857,7 +898,7 @@
 
     const BARBELL_COMBOS = getAllBarbellCombos();
 
-    function findBestBarbellDeload(targetKg) {
+    function findBestBarbellWeight(targetKg) {
         if (targetKg <= BARBELL_BASE_KG) {
             return { weight: BARBELL_BASE_KG, plateText: "Empty Bar" };
         }
@@ -885,6 +926,30 @@
         return { weight: best.total, plateText: plateText };
     }
 
+    function findNextBarbellWeight(currentKg, minJump = 1.0) {
+        const target = Math.max(BARBELL_BASE_KG, currentKg + minJump);
+        let best = null;
+
+        BARBELL_COMBOS.forEach(c => {
+            if (c.total >= target - 0.001) {
+                if (!best || c.total < best.total - 0.001) {
+                    best = c;
+                } else if (Math.abs(c.total - best.total) <= 0.001 && c.sidePlates.length < best.sidePlates.length) {
+                    best = c;
+                }
+            }
+        });
+
+        if (!best) return findBestBarbellWeight(target);
+        const plateText = best.sidePlates.length > 0 ? `${best.sidePlates.join('+')}/side` : "Empty Bar";
+        return { weight: best.total, plateText: plateText };
+    }
+
+    function getBarbellPlateText(weightKg) {
+        const match = findBestBarbellWeight(weightKg);
+        return Math.abs(match.weight - weightKg) <= 0.01 ? match.plateText : "";
+    }
+
     function findBestKBDeload(targetKg) {
         let best = KETTLEBELLS_KG[0];
         let bestDiff = Infinity;
@@ -902,6 +967,9 @@
 
     function getLastTopWeight(prev) {
         if (!prev) return 0;
+        if (prev.sets && Array.isArray(prev.sets) && prev.sets[0] && prev.sets[0].w > 0) {
+            return prev.sets[0].w;
+        }
         if (prev.weight && prev.weight > 0) return prev.weight;
         if (prev.sets && Array.isArray(prev.sets)) {
             return Math.max(...prev.sets.map(s => s.w || 0));
@@ -909,8 +977,192 @@
         return 0;
     }
 
-    function getDeloadPrescription(exercise, prev) {
-        const lastW = getLastTopWeight(prev);
+    function getLastTopReps(prev) {
+        if (!prev) return 0;
+        if (prev.sets && Array.isArray(prev.sets) && prev.sets[0]) {
+            return prev.sets[0].r || 0;
+        }
+        return prev.s1 || 0;
+    }
+
+    function getBackoffWeight(exerciseId, topWeightKg) {
+        const rawBack = topWeightKg * 0.90;
+        if (BARBELL_EXERCISES.includes(exerciseId)) {
+            return findBestBarbellWeight(rawBack).weight;
+        }
+        return Math.round(rawBack * 2) / 2;
+    }
+
+    // --- RECOMMENDED PROGRESSION TARGET (IGNORES DELOAD LOGS!) ---
+    function getNextTargetPrescription(exercise, workingHistory, workingPrev, latestAny) {
+        const wasLastDeload = latestAny && isDeloadLog(latestAny);
+        const refTag = (wasLastDeload && workingPrev && workingPrev.date)
+            ? ` (vs ${workingPrev.date.slice(5)})`
+            : '';
+
+        // Special handling for alternating Standard <-> Hammer Curls
+        if (exercise.id === 'curls') {
+            const suggestedCurl = getSuggestedCurlStyle(workingHistory, workingPrev);
+            const isHammerToday = suggestedCurl.toLowerCase().includes('hammer');
+            const matchingHistory = workingHistory.filter(h => {
+                const n = (h.notes || '').toLowerCase();
+                const isH = n.includes('hammer') || n.includes('cross');
+                return isHammerToday ? isH : !isH;
+            });
+            const stylePrev = matchingHistory.length > 0 ? matchingHistory[matchingHistory.length - 1] : null;
+            if (!stylePrev) {
+                return {
+                    weight: null,
+                    backWeight: null,
+                    label: isHammerToday
+                        ? `DB Hammer: 3 × 8–12 (pick comfy DBs)`
+                        : `Std Curls: 3 × 8–12`
+                };
+            }
+            const w = getLastTopWeight(stylePrev);
+            const r = getLastTopReps(stylePrev);
+            if (r >= 12) {
+                const nextW = Math.round((w + 1.0) * 4) / 4;
+                return {
+                    weight: nextW,
+                    backWeight: nextW,
+                    label: `${isHammerToday ? 'Hammer' : 'Std'}: ${nextW} kg × 8–10${refTag}`
+                };
+            }
+            return {
+                weight: w,
+                backWeight: w,
+                label: `${isHammerToday ? 'Hammer' : 'Std'}: ${w} kg × ${Math.min(12, r + 1)}–12${refTag}`
+            };
+        }
+
+        const range = REP_RANGES[exercise.id] || { min: 8, max: 12, minJump: 1.0 };
+
+        if (!workingPrev) {
+            return {
+                weight: null,
+                backWeight: null,
+                label: `First working log · ${exercise.sets || 2} × ${range.min}–${range.max} reps`
+            };
+        }
+
+        const w1 = getLastTopWeight(workingPrev);
+        const r1 = getLastTopReps(workingPrev);
+
+        // Bodyweight / Band Exercises
+        if (exercise.id === "chins") {
+            const setsArr = workingPrev.sets || [];
+            const r2 = setsArr[1] ? (setsArr[1].r || 0) : r1;
+            const nextR1 = r1 < range.max ? r1 + 1 : r1;
+            const nextR2 = r2 < range.max ? r2 + 1 : r2;
+            const cue = (r1 >= range.max && r2 >= range.max)
+                ? `Add +2.5 kg or hit ${r1 + 1}, ${r2 + 1} clean`
+                : `Aim ${nextR1}, ${nextR2} reps (BW)${refTag}`;
+            return { weight: null, backWeight: null, label: cue };
+        }
+        if (exercise.id === "pushups") {
+            const totalReps = (workingPrev.sets || []).reduce((s, x) => s + (x.r || 0), 0);
+            const cue = totalReps >= 22
+                ? `Lower hand elevation · 2 × 8–12${refTag}`
+                : `Beat ${totalReps} total reps (elevated 2 × 8–12)${refTag}`;
+            return { weight: null, backWeight: null, label: cue };
+        }
+        if (exercise.id === "band_pulldown") {
+            return {
+                weight: null,
+                backWeight: null,
+                label: r1 >= range.max
+                    ? `Step back / heavier band · 2 × 12–15${refTag}`
+                    : `Aim ${Math.min(range.max, r1 + 1)}–15 reps${refTag}`
+            };
+        }
+        if (exercise.id === "hanging_raises") {
+            return {
+                weight: null,
+                backWeight: null,
+                label: r1 >= range.max
+                    ? `Straighter legs · 2 × 12–15 slow${refTag}`
+                    : `Aim ${Math.min(range.max, r1 + 1)}–15 slow reps${refTag}`
+            };
+        }
+        if (exercise.id === "brisk_walk") {
+            return { weight: null, backWeight: null, label: `20–30 min easy pace` };
+        }
+
+        // Barbell Compounds
+        if (BARBELL_EXERCISES.includes(exercise.id)) {
+            if (r1 >= range.max) {
+                const nextObj = findNextBarbellWeight(w1, range.minJump || 1.0);
+                const backW = exercise.backoff ? getBackoffWeight(exercise.id, nextObj.weight) : nextObj.weight;
+                const backTxt = exercise.backoff ? ` · Back ${backW}k` : '';
+                return {
+                    weight: nextObj.weight,
+                    backWeight: backW,
+                    label: `${nextObj.weight} kg (${nextObj.plateText}) × ${range.min}–${range.max}${backTxt}${refTag}`
+                };
+            } else {
+                const targetR = Math.min(range.max, r1 + 1);
+                const pTxt = getBarbellPlateText(w1);
+                const backW = exercise.backoff ? getBackoffWeight(exercise.id, w1) : w1;
+                const backTxt = exercise.backoff ? ` · Back ${backW}k` : '';
+                return {
+                    weight: w1,
+                    backWeight: backW,
+                    label: `${w1} kg${pTxt ? ' (' + pTxt + ')' : ''} × ${targetR}${targetR < range.max ? '–' + range.max : ''}${backTxt}${refTag}`
+                };
+            }
+        }
+
+        // Kettlebell Exercises
+        if (KB_EXERCISES.includes(exercise.id)) {
+            if (exercise.id === "swings") {
+                return {
+                    weight: w1 || 20,
+                    backWeight: w1 || 20,
+                    label: `${w1 || 20} kg KB · 3–5 × 10 EMOM`
+                };
+            }
+            if (r1 >= range.max) {
+                const nextKb = KETTLEBELLS_KG.find(k => k > w1);
+                if (nextKb) {
+                    return {
+                        weight: nextKb,
+                        backWeight: nextKb,
+                        label: `${nextKb} kg KB × ${range.min}–${range.max}${refTag}`
+                    };
+                }
+                return {
+                    weight: w1,
+                    backWeight: w1,
+                    label: `${w1} kg KB × ${range.max} (3s slow lower)${refTag}`
+                };
+            }
+            return {
+                weight: w1,
+                backWeight: w1,
+                label: `${w1} kg KB × ${Math.min(range.max, r1 + 1)}–${range.max}${refTag}`
+            };
+        }
+
+        // Dumbbell / Plate Isolations & Calves
+        if (r1 >= range.max) {
+            const step = range.minJump || 0.5;
+            const nextW = Math.round((w1 + step) * 4) / 4;
+            return {
+                weight: nextW,
+                backWeight: nextW,
+                label: `${nextW} kg × ${range.min}–${range.max}${refTag}`
+            };
+        }
+        return {
+            weight: w1,
+            backWeight: w1,
+            label: `${w1} kg × ${Math.min(range.max, r1 + 1)}–${range.max}${refTag}`
+        };
+    }
+
+    function getDeloadPrescription(exercise, workingPrev) {
+        const lastW = getLastTopWeight(workingPrev);
 
         if (exercise.id === "chins") {
             return { weight: null, label: "Use Band Assist · 1–2 easy sets (RIR 3–4)" };
@@ -929,13 +1181,13 @@
         }
 
         if (lastW <= 0) {
-            return { weight: null, label: "No prior weight — go light & crisp (RIR 3–4)" };
+            return { weight: null, label: "No prior working weight — go light & crisp (RIR 3–4)" };
         }
 
         const raw70 = lastW * 0.70;
 
         if (BARBELL_EXERCISES.includes(exercise.id)) {
-            const match = findBestBarbellDeload(raw70);
+            const match = findBestBarbellWeight(raw70);
             const isCappedAtBar = raw70 < BARBELL_BASE_KG;
             const note = isCappedAtBar ? "Empty Bar · drop reps to 5–6" : `${match.plateText} · 2 easy sets`;
             return { weight: match.weight, label: `${match.weight} kg (${note})` };
@@ -955,9 +1207,6 @@
     // Auto Warm-up Ramp using 20 kg bar + 5 kg steps ([25, 15, 10, 5, 2.5])
     function getWarmupRampText(workingWeight) {
         const w = parseFloat(workingWeight) || 0;
-        if (w <= 22.5) {
-            return "Warm-up: Bar (20kg) × 6–8";
-        }
         if (w <= 27.5) {
             return "Warm-up: Bar (20kg) × 6–8";
         }
@@ -996,15 +1245,21 @@
         renderTabContent();
     }
 
-    function fillDeloadWeight(exerciseId, weight) {
+    function fillTargetWeights(exerciseId, topWeight, backWeight) {
         for (let s = 1; s <= 6; s++) {
             const el = document.getElementById(`w_${exerciseId}_s${s}`);
             if (el) {
-                el.value = weight;
+                const val = (s === 1 || !backWeight) ? topWeight : backWeight;
+                el.value = val;
                 el.dataset.autoFilled = "false";
             }
         }
-        updateWarmupRamp(exerciseId, weight);
+        updateWarmupRamp(exerciseId, topWeight);
+        const hintEl = document.getElementById(`hint_${exerciseId}`);
+        if (hintEl && !isDeloadMode && isBackoffExercise(exerciseId) && backWeight && backWeight !== topWeight) {
+            hintEl.style.display = "block";
+            hintEl.textContent = `⚡ Back-off: ${backWeight}kg (-10%)`;
+        }
     }
 
     function unlockIOSAudio() {
@@ -1235,7 +1490,7 @@
             updateWarmupRamp(exerciseId, valNum);
 
             if (!isNaN(valNum) && valNum > 0 && isBackoff) {
-                const backoffWeight = Math.round((valNum * 0.90) * 2) / 2;
+                const backoffWeight = getBackoffWeight(exerciseId, valNum);
                 
                 if (hintEl) {
                     hintEl.style.display = "block";
@@ -1268,17 +1523,18 @@
 
     function formatPreviousLog(prev) {
         if (!prev) return "No entries logged yet";
+        const deloadBadge = isDeloadLog(prev) ? ` <span class="deload-tag-mini">DELOAD</span>` : '';
         if (prev.sets && Array.isArray(prev.sets)) {
             const allSameWeight = prev.sets.every(s => s.w === prev.sets[0].w);
             if (allSameWeight) {
                 const repsStr = prev.sets.map(s => s.r).join(', ');
-                return `${prev.sets[0].w}kg · [${repsStr}] · RIR ${prev.rir || '-'}`;
+                return `${prev.sets[0].w}kg · [${repsStr}] · RIR ${prev.rir || '-'}${deloadBadge}`;
             } else {
                 const breakdown = prev.sets.map(s => `${s.w}k×${s.r}`).join(', ');
-                return `${breakdown} · RIR ${prev.rir || '-'}`;
+                return `${breakdown} · RIR ${prev.rir || '-'}${deloadBadge}`;
             }
         }
-        return `${prev.weight}kg · [${prev.s1}, ${prev.s2}, ${prev.s3 || '-'}] · RIR ${prev.rir || '-'}`;
+        return `${prev.weight}kg · [${prev.s1}, ${prev.s2}, ${prev.s3 || '-'}] · RIR ${prev.rir || '-'}${deloadBadge}`;
     }
 
     function modifySetCount(exerciseId, change) {
@@ -1316,9 +1572,9 @@
         });
     }
 
-    function getSuggestedCurlStyle(history, prev) {
-        if (prev && prev.notes) {
-            const note = prev.notes.toLowerCase();
+    function getSuggestedCurlStyle(workingHistory, workingPrev) {
+        if (workingPrev && workingPrev.notes) {
+            const note = workingPrev.notes.toLowerCase();
             if (note.includes("hammer") || note.includes("cross")) {
                 return "Standard BB / DB Curls";
             }
@@ -1326,7 +1582,7 @@
                 return "DB Hammer / Cross-Body Curls";
             }
         }
-        return (history.length % 2 === 1) ? "DB Hammer / Cross-Body Curls" : "Standard BB / DB Curls";
+        return (workingHistory.length % 2 === 1) ? "DB Hammer / Cross-Body Curls" : "Standard BB / DB Curls";
     }
 
     function renderSessionNeckCard(day, dateStr) {
@@ -1443,7 +1699,7 @@
         if (isDeloadMode) {
             const deloadBanner = document.createElement('div');
             deloadBanner.className = "deload-banner";
-            deloadBanner.innerHTML = `<strong>⚡ DELOAD MODE (~70% Load):</strong> Weights snapped to your plates (20 kg bar + 0.5 / 1.75 / 2.5 / 5 / 10 / 15 / 25 kg) & KBs (6 / 12 / 20 kg). Keep reps crisp and stop <strong>3–4 reps shy of failure (RIR 3–4)</strong>.`;
+            deloadBanner.innerHTML = `<strong>⚡ DELOAD MODE (~70% Load):</strong> Weights calculated from your last <em>non-deload</em> session and snapped to your plates & KBs. Stop <strong>3–4 reps shy of failure (RIR 3–4)</strong>.`;
             container.appendChild(deloadBanner);
         }
 
@@ -1479,11 +1735,15 @@
             const card = document.createElement('div');
             card.className = "card";
 
-            const history = sortExerciseHistory(trainingLog.filter(item => item.exerciseId === exercise.id));
-            const prev = history.length > 0 ? history[history.length - 1] : null;
-            const prevDisplay = formatPreviousLog(prev);
+            const allHistory = sortExerciseHistory(trainingLog.filter(item => item.exerciseId === exercise.id));
+            const latestAny = allHistory.length > 0 ? allHistory[allHistory.length - 1] : null;
+            const workingHistory = allHistory.filter(item => !isDeloadLog(item));
+            const workingPrev = workingHistory.length > 0 ? workingHistory[workingHistory.length - 1] : null;
 
-            const deloadInfo = isDeloadMode ? getDeloadPrescription(exercise, prev) : null;
+            const prevDisplay = formatPreviousLog(latestAny);
+
+            const deloadInfo = isDeloadMode ? getDeloadPrescription(exercise, workingPrev) : null;
+            const nextTarget = !isDeloadMode ? getNextTargetPrescription(exercise, workingHistory, workingPrev, latestAny) : null;
 
             if (!dynamicSetCounts[exercise.id]) {
                 dynamicSetCounts[exercise.id] = isDeloadMode
@@ -1497,9 +1757,11 @@
                 let defaultWeight = '';
                 if (isDeloadMode && deloadInfo && deloadInfo.weight !== null) {
                     defaultWeight = deloadInfo.weight;
-                } else if (prev) {
-                    if (prev.sets && prev.sets[s - 1]) defaultWeight = prev.sets[s - 1].w;
-                    else defaultWeight = prev.weight || '';
+                } else if (!isDeloadMode && nextTarget && nextTarget.weight !== null) {
+                    defaultWeight = (s === 1 || !nextTarget.backWeight) ? nextTarget.weight : nextTarget.backWeight;
+                } else if (workingPrev) {
+                    if (workingPrev.sets && workingPrev.sets[s - 1]) defaultWeight = workingPrev.sets[s - 1].w;
+                    else defaultWeight = workingPrev.weight || '';
                 }
 
                 let tagLabel = `Set ${s}`;
@@ -1520,14 +1782,24 @@
                 `;
             }
 
-            let deloadPillHtml = '';
+            let prescriptionPillHtml = '';
             if (isDeloadMode && deloadInfo) {
                 const fillBtn = deloadInfo.weight !== null
-                    ? `<button class="deload-fill-btn" onclick="fillDeloadWeight('${exercise.id}', ${deloadInfo.weight})">Fill ${deloadInfo.weight}kg</button>`
+                    ? `<button class="deload-fill-btn" onclick="fillTargetWeights('${exercise.id}', ${deloadInfo.weight}, ${deloadInfo.weight})">Fill ${deloadInfo.weight}kg</button>`
                     : '';
-                deloadPillHtml = `
+                prescriptionPillHtml = `
                     <div class="deload-target-pill">
                         <span>⚡ Deload: ${deloadInfo.label}</span>
+                        ${fillBtn}
+                    </div>
+                `;
+            } else if (!isDeloadMode && nextTarget) {
+                const fillBtn = nextTarget.weight !== null
+                    ? `<button class="deload-fill-btn" onclick="fillTargetWeights('${exercise.id}', ${nextTarget.weight}, ${nextTarget.backWeight || nextTarget.weight})">Fill ${nextTarget.weight}kg</button>`
+                    : '';
+                prescriptionPillHtml = `
+                    <div class="target-pill">
+                        <span>🎯 Target: ${nextTarget.label}</span>
                         ${fillBtn}
                     </div>
                 `;
@@ -1535,15 +1807,18 @@
 
             let altCueHtml = '';
             if (exercise.id === 'curls') {
-                const suggestedCurl = getSuggestedCurlStyle(history, prev);
+                const suggestedCurl = getSuggestedCurlStyle(workingHistory, workingPrev);
                 altCueHtml = `<div class="alt-cue-pill">⚡ Today: ${suggestedCurl}</div>`;
             }
 
             let warmupRampHtml = '';
             if (WARMUP_RAMP_EXERCISES.includes(exercise.id)) {
-                const rampTargetWeight = (isDeloadMode && deloadInfo && deloadInfo.weight !== null)
-                    ? deloadInfo.weight
-                    : getLastTopWeight(prev);
+                let rampTargetWeight = getLastTopWeight(workingPrev);
+                if (isDeloadMode && deloadInfo && deloadInfo.weight !== null) {
+                    rampTargetWeight = deloadInfo.weight;
+                } else if (!isDeloadMode && nextTarget && nextTarget.weight !== null) {
+                    rampTargetWeight = nextTarget.weight;
+                }
                 warmupRampHtml = `<div id="ramp_${exercise.id}" data-default-weight="${rampTargetWeight}" class="warmup-ramp-line">⚡ ${getWarmupRampText(rampTargetWeight)}</div>`;
             }
 
@@ -1558,7 +1833,7 @@
                     <button class="chart-icon-btn" onclick="viewDayCharts('${currentTab}')">Charts</button>
                 </div>
 
-                ${deloadPillHtml}
+                ${prescriptionPillHtml}
                 ${altCueHtml}
 
                 <div class="sets-block-container">
@@ -1639,7 +1914,8 @@
             weight: topWeight,
             sets: setsData,
             rir: rir,
-            notes: notes
+            notes: notes,
+            isDeload: isDeloadMode
         };
 
         workoutDbRef.child(logId).set(newLog);
@@ -2458,7 +2734,8 @@
         Object.values(ROUTINE).forEach(list => list.forEach(ex => allExerciseIds.push(ex.id)));
 
         allExerciseIds.forEach(id => {
-            const logs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === id));
+            // Only evaluate non-deload working sessions so deloads don't artificially drop progress count
+            const logs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === id && !isDeloadLog(l)));
             if (logs.length >= 2) {
                 evaluatedCount++;
                 const firstScore = getBestSetScore(logs[0]);
@@ -2493,7 +2770,7 @@
 
         let chartsHtml = "";
         dayExercises.forEach(ex => {
-            const exLogs = trainingLog.filter(l => l.exerciseId === ex.id);
+            const exLogs = trainingLog.filter(l => l.exerciseId === ex.id && !isDeloadLog(l));
             const hasWeight = exLogs.some(l => l.weight > 0);
 
             let peakText = 'No logs yet';
@@ -2613,8 +2890,9 @@
 
             const labels = exLogs.map((l, idx) => {
                 const parts = l.date.split('-');
-                if (parts.length === 3) return `S${idx + 1} (${parts[1]}/${parts[2]})`;
-                return `S${idx + 1}`;
+                const tag = isDeloadLog(l) ? ' (D)' : '';
+                if (parts.length === 3) return `S${idx + 1} (${parts[1]}/${parts[2]})${tag}`;
+                return `S${idx + 1}${tag}`;
             });
 
             const dataPoints = exLogs.map(l => {
@@ -2637,7 +2915,7 @@
                         data: displayData,
                         borderColor: '#ffffff',
                         backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                        pointBackgroundColor: '#ffffff',
+                        pointBackgroundColor: exLogs.map(l => isDeloadLog(l) ? '#666666' : '#ffffff'),
                         pointBorderColor: '#141414',
                         pointBorderWidth: 2,
                         pointRadius: 4,
@@ -2660,7 +2938,11 @@
                             padding: 8,
                             displayColors: false,
                             callbacks: {
-                                label: (context) => `${context.parsed.y} ${unit}`
+                                label: (context) => {
+                                    const logItem = exLogs[context.dataIndex];
+                                    const deloadTxt = (logItem && isDeloadLog(logItem)) ? ' (Deload)' : '';
+                                    return `${context.parsed.y} ${unit}${deloadTxt}`;
+                                }
                             }
                         }
                     },
