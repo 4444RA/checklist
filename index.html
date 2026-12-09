@@ -294,7 +294,23 @@
         .history-item {
             background: var(--surface-color); border: 1px solid var(--surface-border);
             border-radius: 6px; padding: 10px 12px; font-size: 0.75rem;
-            display: flex; justify-content: space-between; align-items: center;
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        }
+        .history-item.editing {
+            flex-direction: column; align-items: stretch;
+        }
+        .history-actions {
+            display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+        }
+        .edit-btn {
+            background: transparent; border: 1px solid #2e2e2e; color: #888;
+            font-size: 0.65rem; padding: 3px 8px; border-radius: 4px; cursor: pointer;
+        }
+        .edit-btn:hover { color: #fff; border-color: #555; }
+        .show-more-btn {
+            background: #141414; border: 1px solid #2a2a2a; color: #aaa;
+            font-size: 0.72rem; font-weight: 600; padding: 9px; border-radius: 6px;
+            cursor: pointer; width: 100%; margin-top: 4px;
         }
         .cloud-badge {
             font-size: 0.65rem; color: var(--text-secondary); display: flex;
@@ -864,6 +880,8 @@
     let weightChartInstance = null;
     let undoTimers = {};
     let dynamicSetCounts = {};
+    let showAllActivity = false;
+    let editingLogId = null;
 
     let restTimerInterval = null;
     let restSecondsRemaining = 0;
@@ -1455,6 +1473,7 @@
 
     function switchTab(tab) {
         currentTab = tab;
+        editingLogId = null;
         document.querySelectorAll('.tab-btn').forEach(btn => {
             const matches = btn.innerText === tab || (tab === 'DASH' && btn.innerText === 'STATS');
             btn.classList.toggle('active', matches);
@@ -1895,13 +1914,15 @@
         for (let s = 1; s <= numSets; s++) {
             const w = parseFloat(document.getElementById(`w_${exerciseId}_s${s}`).value) || 0;
             const r = parseInt(document.getElementById(`r_${exerciseId}_s${s}`).value) || 0;
-            if (w > topWeight) topWeight = w;
-            setsData.push({ set: s, w: w, r: r });
+            // Only record sets that were actually completed (reps > 0)
+            if (r > 0) {
+                if (w > topWeight) topWeight = w;
+                setsData.push({ set: setsData.length + 1, w: w, r: r });
+            }
         }
 
-        const hasAnyData = setsData.some(s => s.r > 0 || s.w > 0);
-        if (!hasAnyData) {
-            alert("Please input at least one set with weight and reps.");
+        if (setsData.length === 0) {
+            alert("Please enter reps for at least one set.");
             return;
         }
 
@@ -2673,6 +2694,7 @@
             "Abs": { eff: 0, direct: 0 }
         };
 
+        // Updated: Rear delts strictly Shoulders; Shrugs (upper traps) excluded from Back
         const MUSCLE_MAP = {
             squat:            { "Quads": 1 },
             kb_reverse_lunge: { "Quads": 1, "Hams/Glutes": 0.5 },
@@ -2688,8 +2710,8 @@
             chins:            { "Back": 1, "Arms": 0.5 },
             pendlay:          { "Back": 1, "Arms": 0.5 },
             band_pulldown:    { "Back": 1 },
-            rear_delt:        { "Shoulders": 1, "Back": 0.5 },
-            shrugs:           { "Back": 1 },
+            rear_delt:        { "Shoulders": 1 },
+            shrugs:           {},
             curls:            { "Arms": 1 },
             hanging_raises:   { "Abs": 1 },
             tgu:              { "Shoulders": 0.5, "Abs": 0.5 },
@@ -2698,6 +2720,9 @@
 
         trainingLog.forEach(entry => {
             if (!entry.date) return;
+            // Skip Deload sessions so they never inflate weekly working volume
+            if (isDeloadLog(entry)) return;
+
             const entryMs = new Date(entry.date + "T00:00:00").getTime();
             if (isNaN(entryMs) || entryMs < cutoffMs || entryMs > todayMs) return;
 
@@ -2723,6 +2748,146 @@
         return groups;
     }
 
+    // --- RECENT ACTIVITY LIST + INLINE EDIT ---
+    function startEditLog(logId) {
+        editingLogId = logId;
+        renderRecentActivityList();
+    }
+
+    function cancelEditLog() {
+        editingLogId = null;
+        renderRecentActivityList();
+    }
+
+    function saveEditedLog(logId) {
+        const entry = trainingLog.find(l => String(l.id) === String(logId));
+        if (!entry) return;
+
+        const setsArr = entry.sets && Array.isArray(entry.sets) ? entry.sets : [{ set: 1, w: entry.weight || 0, r: entry.s1 || 0 }];
+        const newSets = [];
+        let topWeight = 0;
+
+        for (let i = 0; i < setsArr.length; i++) {
+            const wEl = document.getElementById(`edit_w_${logId}_${i}`);
+            const rEl = document.getElementById(`edit_r_${logId}_${i}`);
+            const w = parseFloat(wEl ? wEl.value : setsArr[i].w) || 0;
+            const r = parseInt(rEl ? rEl.value : setsArr[i].r) || 0;
+            if (r > 0 || w > 0) {
+                if (w > topWeight) topWeight = w;
+                newSets.push({ set: newSets.length + 1, w: w, r: r });
+            }
+        }
+
+        if (newSets.length === 0) {
+            alert("Keep at least one set or delete the entry.");
+            return;
+        }
+
+        const rirEl = document.getElementById(`edit_rir_${logId}`);
+        const notesEl = document.getElementById(`edit_notes_${logId}`);
+        const newRir = rirEl ? (rirEl.value.trim() || "-") : (entry.rir || "-");
+        const newNotes = notesEl ? notesEl.value : (entry.notes || "");
+
+        entry.sets = newSets;
+        entry.weight = topWeight;
+        entry.rir = newRir;
+        entry.notes = newNotes;
+
+        editingLogId = null;
+        localStorage.setItem('workout_log_cache', JSON.stringify(trainingLog));
+
+        workoutDbRef.child(logId).update({
+            sets: newSets,
+            weight: topWeight,
+            rir: newRir,
+            notes: newNotes
+        }).then(() => {
+            document.getElementById('sync-status').textContent = "Synced";
+        }).catch(err => console.error(err));
+
+        renderDashboard(document.getElementById('tab-content'));
+    }
+
+    function toggleShowAllActivity() {
+        showAllActivity = !showAllActivity;
+        renderRecentActivityList();
+    }
+
+    function renderRecentActivityList() {
+        const recentContainer = document.getElementById('recent-list');
+        if (!recentContainer) return;
+        recentContainer.innerHTML = "";
+
+        const allSortedDesc = sortExerciseHistory(trainingLog).reverse();
+        if (allSortedDesc.length === 0) {
+            recentContainer.innerHTML = `<div style="color: #444; font-size: 0.75rem;">No workouts completed yet.</div>`;
+            return;
+        }
+
+        const displayLogs = showAllActivity ? allSortedDesc : allSortedDesc.slice(0, 25);
+
+        displayLogs.forEach(item => {
+            const row = document.createElement('div');
+            if (editingLogId === item.id) {
+                row.className = "history-item editing";
+                const setsArr = (item.sets && Array.isArray(item.sets) && item.sets.length > 0)
+                    ? item.sets
+                    : [{ set: 1, w: item.weight || 0, r: item.s1 || 0 }];
+
+                let editSetsHtml = "";
+                setsArr.forEach((s, idx) => {
+                    editSetsHtml += `
+                        <div class="set-row">
+                            <span class="set-tag">Set ${idx + 1}</span>
+                            <input type="number" step="0.25" id="edit_w_${item.id}_${idx}" class="num-input" value="${s.w}">
+                            <span class="set-x">×</span>
+                            <input type="number" id="edit_r_${item.id}_${idx}" class="num-input" value="${s.r}">
+                        </div>
+                    `;
+                });
+
+                row.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <strong style="font-size:0.8rem;">${item.exerciseId.toUpperCase()} · ${item.date}</strong>
+                        <button class="edit-btn" onclick="cancelEditLog()">Cancel</button>
+                    </div>
+                    <div class="sets-block" style="margin-top:4px;">
+                        ${editSetsHtml}
+                    </div>
+                    <div class="card-footer-grid" style="margin-top:4px;">
+                        <input type="text" id="edit_rir_${item.id}" class="num-input" value="${escapeHtml(item.rir || '-')}" placeholder="RIR">
+                        <input type="text" id="edit_notes_${item.id}" class="notes-input" value="${escapeHtml(item.notes || '')}" placeholder="Notes">
+                        <button class="save-btn" onclick="saveEditedLog('${item.id}')">Save</button>
+                    </div>
+                `;
+            } else {
+                row.className = "history-item";
+                const summary = formatPreviousLog(item);
+                row.innerHTML = `
+                    <div style="min-width:0;">
+                        <div style="font-weight: 600;">${item.exerciseId.toUpperCase()}</div>
+                        <div style="color: #777; font-size: 0.65rem;">${item.date} · ${summary}</div>
+                    </div>
+                    <div class="history-actions">
+                        <button class="edit-btn" onclick="startEditLog('${item.id}')">Edit</button>
+                        <button class="delete-btn" onclick="deleteEntry('${item.id}')">✕</button>
+                    </div>
+                `;
+            }
+            recentContainer.appendChild(row);
+        });
+
+        if (allSortedDesc.length > 25) {
+            const moreBtn = document.createElement('button');
+            moreBtn.className = "show-more-btn";
+            moreBtn.textContent = showAllActivity
+                ? "Show Recent (25)"
+                : `Show All Logs (${allSortedDesc.length})`;
+            moreBtn.onclick = toggleShowAllActivity;
+            recentContainer.appendChild(moreBtn);
+        }
+    }
+
     // --- DASHBOARD & STACKED CHARTS ---
     function renderDashboard(container) {
         const totalWorkouts = new Set(trainingLog.map(i => `${i.date}_${i.day}`)).size;
@@ -2734,7 +2899,6 @@
         Object.values(ROUTINE).forEach(list => list.forEach(ex => allExerciseIds.push(ex.id)));
 
         allExerciseIds.forEach(id => {
-            // Only evaluate non-deload working sessions so deloads don't artificially drop progress count
             const logs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === id && !isDeloadLog(l)));
             if (logs.length >= 2) {
                 evaluatedCount++;
@@ -2821,7 +2985,7 @@
             <!-- Weekly Muscle Volume Bar -->
             <div class="volume-card">
                 <div class="card-top">
-                    <span class="exercise-name" style="font-size:0.85rem;">Weekly Muscle Volume (Last 7 Days)</span>
+                    <span class="exercise-name" style="font-size:0.85rem;">Weekly Working Volume (Last 7 Days)</span>
                     <span class="exercise-target">Scale: 16 sets</span>
                 </div>
                 ${volumeRowsHtml}
@@ -2846,26 +3010,7 @@
             renderStackedChartsForDay(dayExercises);
         });
 
-        const recentContainer = document.getElementById('recent-list');
-        const reversedLog = sortExerciseHistory(trainingLog).reverse().slice(0, 8);
-
-        if (reversedLog.length === 0) {
-            recentContainer.innerHTML = `<div style="color: #444; font-size: 0.75rem;">No workouts completed yet.</div>`;
-        } else {
-            reversedLog.forEach(item => {
-                const summary = formatPreviousLog(item);
-                const row = document.createElement('div');
-                row.className = "history-item";
-                row.innerHTML = `
-                    <div>
-                        <div style="font-weight: 600;">${item.exerciseId.toUpperCase()}</div>
-                        <div style="color: #777; font-size: 0.65rem;">${item.date} · ${summary}</div>
-                    </div>
-                    <button class="delete-btn" onclick="deleteEntry('${item.id}')">✕</button>
-                `;
-                recentContainer.appendChild(row);
-            });
-        }
+        renderRecentActivityList();
     }
 
     function selectChartDay(day) {
