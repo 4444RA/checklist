@@ -83,6 +83,17 @@
             padding: 6px 10px; font-size: 0.72rem; color: #e6f4e6; font-family: monospace;
             display: flex; justify-content: space-between; align-items: center; gap: 8px;
         }
+        .pace-status-pill {
+            background: #101410; border: 1px solid #2a352a; border-radius: 6px;
+            padding: 8px 12px; font-size: 0.72rem; color: #ccc; font-family: monospace;
+            margin-bottom: 12px; line-height: 1.35;
+        }
+        .pace-status-pill.ideal {
+            border-color: rgba(74, 222, 128, 0.55); color: #dcfce7;
+        }
+        .pace-status-pill.fast {
+            border-color: rgba(250, 204, 21, 0.45); color: #fef08a;
+        }
         .deload-fill-btn {
             background: #ffffff; color: #000000; border: none; border-radius: 4px;
             font-size: 0.65rem; font-weight: 700; padding: 3px 8px; cursor: pointer;
@@ -284,10 +295,10 @@
             border-radius: 8px; padding: 12px 12px 10px 12px;
         }
         .chart-card-header {
-            display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px;
+            display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; gap: 8px;
         }
         .chart-card-title { font-size: 0.85rem; font-weight: 600; color: #ffffff; }
-        .chart-card-pr { font-size: 0.75rem; color: var(--text-secondary); font-family: monospace; }
+        .chart-card-pr { font-size: 0.7rem; color: var(--text-secondary); font-family: monospace; text-align: right; }
         .chart-canvas-box { position: relative; height: 170px; width: 100%; }
 
         .history-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
@@ -728,6 +739,7 @@
     const BARBELL_BASE_KG = 20;
     const PLATES_PER_SIDE = [25, 15, 10, 5, 2.5, 1.75, 0.5];
     const KETTLEBELLS_KG = [6, 12, 20];
+    const IDEAL_BULK_RATE_KG_WK = 0.30; // Lean muscle gain target (~0.25–0.35 kg/wk)
 
     const BARBELL_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay", "shrugs"];
     const WARMUP_RAMP_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay"];
@@ -2445,7 +2457,7 @@
         neckDbRef.child(dateStr).set(currentData);
     }
 
-    // --- BODYWEIGHT TRACKING TAB (ROLLING 7D + LINEAR TREND) ---
+    // --- BODYWEIGHT TRACKING TAB (ROLLING 7D + LINEAR TREND + TARGET PACE LINE) ---
     function getRolling7DayAvgAt(sortedLogs, anchorMs) {
         const startMs = anchorMs - (6 * DAY_MS);
         const matches = sortedLogs.filter(l => {
@@ -2493,7 +2505,7 @@
         const todayMs = dateToDayMs(getLocalDateStr());
         const latestMs = sortedLogs.length > 0 ? dateToDayMs(sortedLogs[sortedLogs.length - 1].date) : todayMs;
 
-        // 1. True Last-7-Days Average (or last active 7d window if >7d since last weigh-in)
+        // 1. True Last-7-Days Average
         let curr7 = getRolling7DayAvgAt(sortedLogs, todayMs);
         let anchorMs = todayMs;
         let avgSub = "Past 7 calendar days";
@@ -2526,10 +2538,23 @@
         const overall = calculateOverallWeightSlope(sortedLogs);
         let overallRateDisplay = "--";
         let overallSub = "Need 5+ days of data";
+        let pacePillHtml = `<div class="pace-status-pill">Target Lean Bulk Rate: +0.25 to +0.35 kg/wk (~0.5–0.8 lbs/wk)</div>`;
+
         if (overall) {
-            const sign = overall.slopePerWeek >= 0 ? "+" : "";
-            overallRateDisplay = `${sign}${overall.slopePerWeek.toFixed(2)} kg/wk`;
+            const slope = overall.slopePerWeek;
+            const sign = slope >= 0 ? "+" : "";
+            overallRateDisplay = `${sign}${slope.toFixed(2)} kg/wk`;
             overallSub = `Trendline (${overall.daySpan}d span)`;
+
+            if (slope < 0.05) {
+                pacePillHtml = `<div class="pace-status-pill">Pace (${overallRateDisplay}): Maintaining / losing — add +150–250 kcal if bulking (target +0.25–0.35 kg/wk)</div>`;
+            } else if (slope < 0.20) {
+                pacePillHtml = `<div class="pace-status-pill">Pace (${overallRateDisplay}): Slow lean gain — add ~100 kcal if lifts stall (target +0.25–0.35 kg/wk)</div>`;
+            } else if (slope <= 0.40) {
+                pacePillHtml = `<div class="pace-status-pill ideal">✓ Ideal Lean Bulk Pace (${overallRateDisplay}) — right in the +0.25–0.35 kg/wk muscle sweet spot!</div>`;
+            } else {
+                pacePillHtml = `<div class="pace-status-pill fast">Pace (${overallRateDisplay}): Gaining faster than +0.35 kg/wk target — trim ~150–200 kcal to keep waist tight</div>`;
+            }
         }
 
         // 4. Total Change since first log
@@ -2545,11 +2570,20 @@
             totalChangeSub = `Since ${firstLog.date.slice(5)} (${weeks}w)`;
         }
 
-        // Build rolling 7-day average points for smooth chart curve
+        // Build rolling 7-day average points & ideal +0.30 kg/wk target pace points
         const rollingPoints = sortedLogs.map(l => {
             const ms = dateToDayMs(l.date);
             const res = getRolling7DayAvgAt(sortedLogs, ms);
             return res ? parseFloat(res.avg.toFixed(2)) : null;
+        });
+
+        const baseWeight = sortedLogs.length >= 3
+            ? (sortedLogs[0].weight + sortedLogs[1].weight + sortedLogs[2].weight) / 3
+            : (sortedLogs.length > 0 ? sortedLogs[0].weight : 0);
+        const firstDateMs = sortedLogs.length > 0 ? dateToDayMs(sortedLogs[0].date) : todayMs;
+        const targetPoints = sortedLogs.map(l => {
+            const weeksElapsed = (dateToDayMs(l.date) - firstDateMs) / (7 * DAY_MS);
+            return parseFloat((baseWeight + (weeksElapsed * IDEAL_BULK_RATE_KG_WK)).toFixed(2));
         });
 
         container.innerHTML = `
@@ -2580,6 +2614,8 @@
                 </div>
             </div>
 
+            ${pacePillHtml}
+
             <div class="card">
                 <div class="card-top">
                     <span class="exercise-name">Log Weigh-In</span>
@@ -2595,7 +2631,7 @@
             <div class="chart-card-stacked">
                 <div class="chart-card-header">
                     <span class="chart-card-title">Weight Progression Curve</span>
-                    <span class="chart-card-pr">Solid = 7d Rolling Avg · Dotted = Daily</span>
+                    <span class="chart-card-pr">White = 7d Avg · Green = +0.3k/wk Target · Dotted = Daily</span>
                 </div>
                 <div class="chart-canvas-box" style="height:210px;">
                     <canvas id="bodyweightCanvas"></canvas>
@@ -2607,7 +2643,7 @@
         `;
 
         requestAnimationFrame(() => {
-            renderWeightChart(sortedLogs, rollingPoints);
+            renderWeightChart(sortedLogs, rollingPoints, targetPoints);
         });
 
         const listContainer = document.getElementById('bw-recent-list');
@@ -2663,7 +2699,7 @@
         weightDbRef.child(id).remove().catch(err => console.error(err));
     }
 
-    function renderWeightChart(dailyLogs, rollingPoints) {
+    function renderWeightChart(dailyLogs, rollingPoints, targetPoints) {
         const canvas = document.getElementById('bodyweightCanvas');
         if (!canvas) return;
 
@@ -2682,6 +2718,7 @@
         const displayLabels = labels.length > 0 ? labels : ['D1', 'D2', 'D3', 'D4', 'D5'];
         const displayDaily = dailyWeights.length > 0 ? dailyWeights : [0, 0, 0, 0, 0];
         const displayRolling = rollingPoints.length > 0 ? rollingPoints : [0, 0, 0, 0, 0];
+        const displayTarget = targetPoints.length > 0 ? targetPoints : [0, 0, 0, 0, 0];
 
         const ctx = canvas.getContext('2d');
         weightChartInstance = new Chart(ctx, {
@@ -2702,9 +2739,21 @@
                         spanGaps: true
                     },
                     {
+                        label: 'Target (+0.30kg/wk)',
+                        data: displayTarget,
+                        borderColor: 'rgba(74, 222, 128, 0.72)',
+                        borderWidth: 1.75,
+                        borderDash: [5, 5],
+                        backgroundColor: 'transparent',
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        pointBackgroundColor: '#4ade80',
+                        tension: 0
+                    },
+                    {
                         label: 'Daily',
                         data: displayDaily,
-                        borderColor: 'rgba(255, 255, 255, 0.25)',
+                        borderColor: 'rgba(255, 255, 255, 0.22)',
                         borderWidth: 1,
                         borderDash: [3, 3],
                         backgroundColor: 'transparent',
