@@ -250,7 +250,7 @@
         .metric-value { font-size: 1.8rem; font-weight: 200; margin: 0; line-height: 1; color: #ffffff; }
         .metric-sub { font-size: 0.65rem; color: #666; margin-top: 4px; }
 
-        /* Weekly Volume Bars */
+        /* Weekly Volume & Milestone Bars */
         .volume-card {
             background: var(--surface-color); border: 1px solid var(--surface-border);
             border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
@@ -260,10 +260,10 @@
             display: flex; flex-direction: column; gap: 4px;
         }
         .volume-label-row {
-            display: flex; justify-content: space-between; align-items: baseline; font-size: 0.75rem;
+            display: flex; justify-content: space-between; align-items: baseline; font-size: 0.75rem; gap: 6px;
         }
         .volume-muscle { font-weight: 600; color: #fff; }
-        .volume-nums { font-family: monospace; color: #ccc; font-size: 0.72rem; }
+        .volume-nums { font-family: monospace; color: #ccc; font-size: 0.72rem; text-align: right; }
         .volume-direct-tag { color: #666; font-size: 0.65rem; margin-left: 4px; }
         .volume-track {
             width: 100%; height: 6px; background: #1c1c1c; border-radius: 3px; overflow: hidden;
@@ -273,6 +273,50 @@
             height: 100%; background: #ffffff; border-radius: 3px; transition: width 0.3s ease;
         }
         .volume-fill.low { background: #666666; }
+        .volume-fill.done { background: #4ade80; }
+
+        /* PLAN Tab Specific Styles */
+        .tier-badge {
+            font-size: 0.56rem; font-weight: 700; padding: 1px 5px; border-radius: 3px;
+            border: 1px solid #2e2e2e; color: #999; margin-left: 5px; text-transform: uppercase;
+            vertical-align: middle;
+        }
+        .tier-badge.fast { border-color: rgba(74, 222, 128, 0.45); color: #86efac; }
+        .tier-badge.steady { border-color: #3a3a3a; color: #ddd; }
+        .tier-badge.slow { border-color: rgba(250, 204, 21, 0.35); color: #fde047; }
+
+        .phase-list {
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .phase-row {
+            background: #0c0c0c; border: 1px solid #1e1e1e; border-radius: 6px;
+            padding: 9px 10px; display: flex; flex-direction: column; gap: 2px;
+        }
+        .phase-row.active-phase {
+            border-color: #ffffff; background: #121212;
+        }
+        .phase-title {
+            font-size: 0.78rem; font-weight: 600; color: #fff; display: flex; justify-content: space-between;
+        }
+        .phase-desc {
+            font-size: 0.68rem; color: #888; line-height: 1.35;
+        }
+        .plan-table-wrap {
+            overflow-x: auto; border: 1px solid #202020; border-radius: 6px; background: #080808;
+        }
+        .plan-table {
+            width: 100%; border-collapse: collapse; font-size: 0.67rem; font-family: monospace;
+        }
+        .plan-table th, .plan-table td {
+            padding: 6px 7px; border-bottom: 1px solid #161616; text-align: left; white-space: nowrap;
+        }
+        .plan-table th {
+            color: #888; font-weight: 700; background: #0e0e0e; text-transform: uppercase; font-size: 0.6rem;
+        }
+        .plan-table tr.deload-row td {
+            color: #777; font-style: italic;
+        }
+        .plan-table tr:last-child td { border-bottom: none; }
 
         /* Day Toggle Selector for Stacked Charts */
         .day-toggle-bar {
@@ -719,7 +763,7 @@
         <button class="tab-btn" onclick="switchTab('PUSH')">PUSH</button>
         <button class="tab-btn" onclick="switchTab('PULL')">PULL</button>
         <button class="tab-btn" onclick="switchTab('REC')">REC</button>
-        <button class="tab-btn" onclick="switchTab('NECK')">NECK</button>
+        <button class="tab-btn" onclick="switchTab('PLAN')">PLAN</button>
         <button class="tab-btn" onclick="switchTab('DIET')">DIET</button>
         <button class="tab-btn" onclick="switchTab('WEIGHT')">WEIGHT</button>
         <button class="tab-btn" onclick="switchTab('DASH')">STATS</button>
@@ -807,6 +851,20 @@
         brisk_walk:       { min: 20, max: 30 }
     };
 
+    // 20-Week Milestone Targets
+    const ROADMAP_MILESTONES = [
+        { id: "squat", name: "Barbell Back Squat", target: 85, unit: "kg", tier: "fast", tierLabel: "FAST", repNote: "6–8 reps" },
+        { id: "rdl", name: "Barbell RDL (straps ~80k+)", target: 115, unit: "kg", tier: "fast", tierLabel: "FAST", repNote: "8–10 reps" },
+        { id: "incline_bench", name: "★ Incline Barbell Bench", target: 60, unit: "kg", tier: "steady", tierLabel: "STEADY", repNote: "6–8 reps" },
+        { id: "pendlay", name: "Barbell Pendlay Row", target: 65, unit: "kg", tier: "steady", tierLabel: "STEADY", repNote: "6–8 reps" },
+        { id: "chins", name: "★ Overhand Pull-ups", target: 12, unit: "reps", tier: "steady", tierLabel: "STEADY", repNote: "BW / +5k" },
+        { id: "ohp", name: "Standing Barbell OHP", target: 37.5, unit: "kg", tier: "slow", tierLabel: "SLOW", repNote: "6–8 reps" },
+        { id: "lateral_raises", name: "★ DB Lateral Raises", target: 8, unit: "kg", tier: "slow", tierLabel: "SLOW", repNote: "12–15 reps" },
+        { id: "curls", name: "★ Barbell / Std Curls", target: 30, unit: "kg", tier: "slow", tierLabel: "SLOW", repNote: "8–12 reps" },
+        { id: "tricep_ext", name: "Tricep Extensions", target: 25, unit: "kg", tier: "steady", tierLabel: "STEADY", repNote: "10–12 reps" },
+        { id: "shrugs", name: "Barbell Shrugs", target: 100, unit: "kg", tier: "fast", tierLabel: "FAST", repNote: "10–15 reps" }
+    ];
+
     const WARMUPS = {
         LEGS: [
             { name: "Prying Squats", cue: "2 rounds × 5–8 reps (sink deep, pry knees out with elbows)" },
@@ -829,7 +887,7 @@
         ]
     };
 
-    // 5-Point Daily Tech-Neck Protocol Schema
+    // 5-Point Daily Tech-Neck Protocol Schema (integrated inline at bottom of sessions)
     const NECK_PROTOCOL = [
         { id: "suboccipital", name: "Suboccipital Release (30–60s)", cue: "Thumb or lacrosse ball pressure into soft hollows right under base of skull; breathe deeply into the release." },
         { id: "band_tuck", name: "Standing Banded Chin Tucks (2 × 12–15)", cue: "Light band at eye level behind skull ridge; glide head horizontally straight back into double-chin; strict 2-sec hold." },
@@ -838,7 +896,6 @@
         { id: "neck_pack_cue", name: "Packed Neck Lifting Check", cue: "Keep chin gently tucked (no craning up at ceiling/mirror) during Squats, RDLs, Pendlay Rows & Shrugs." }
     ];
 
-    // Targeted Tech-Neck drills woven directly into the end of each workout
     const SESSION_NECK_MAP = {
         LEGS: ["suboccipital", "band_tuck", "neck_pack_cue"],
         PUSH: ["underhand_pullapart", "band_tuck"],
@@ -846,7 +903,7 @@
         REC:  ["suboccipital", "band_tuck", "facepull_tuck", "underhand_pullapart"]
     };
 
-    // Daily Eating Preset Foods (includes Biscoff Overnight Oats + 30g Protein Shake)
+    // Daily Eating Preset Foods
     const DIET_FOODS = [
         {
             id: "overnight_oats",
@@ -938,8 +995,10 @@
     let showDietGoalEditor = false;
     let showCustomFoodForm = false;
     let showOatsRecipe = false;
+    let showFullPlanTable = false;
 
     let chartDay = "LEGS";
+    let planTableDay = "LEGS";
     let activeChartInstances = [];
     let weightChartInstance = null;
     let undoTimers = {};
@@ -1189,7 +1248,7 @@
             return { weight: null, backWeight: null, label: `20–30 min easy pace` };
         }
 
-        // Barbell Compounds (with rep-overshoot jump scaling!)
+        // Barbell Compounds (with rep-overshoot jump scaling)
         if (BARBELL_EXERCISES.includes(exercise.id)) {
             if (r1 >= range.max) {
                 const baseJump = range.minJump || 1.0;
@@ -1505,7 +1564,7 @@
         });
         trainingLog = logs;
         localStorage.setItem('workout_log_cache', JSON.stringify(trainingLog));
-        if (currentTab !== "WEIGHT" && currentTab !== "NECK" && currentTab !== "DIET") renderTabContent();
+        if (currentTab !== "WEIGHT" && currentTab !== "DIET") renderTabContent();
         document.getElementById('sync-status').textContent = "Synced";
     }, error => {
         console.error("Workout read error:", error);
@@ -1518,7 +1577,7 @@
         });
         bodyweightLog = logs;
         localStorage.setItem('bw_log_cache', JSON.stringify(bodyweightLog));
-        if (currentTab === "WEIGHT") renderTabContent();
+        if (currentTab === "WEIGHT" || currentTab === "PLAN") renderTabContent();
         document.getElementById('sync-status').textContent = "Synced";
     }, error => {
         console.error("Weight read error:", error);
@@ -1527,9 +1586,7 @@
     neckDbRef.on('value', snapshot => {
         neckLogs = snapshot.val() || {};
         localStorage.setItem('neck_log_cache', JSON.stringify(neckLogs));
-        if (currentTab === "NECK") {
-            renderTabContent();
-        } else if (SESSION_NECK_MAP[currentTab]) {
+        if (SESSION_NECK_MAP[currentTab]) {
             const dateEl = document.getElementById('session-date');
             renderSessionNeckCard(currentTab, dateEl ? dateEl.value : getLocalDateStr());
         }
@@ -1568,7 +1625,7 @@
 
         const dock = document.getElementById('rest-dock');
         if (dock) {
-            dock.style.display = (tab === "WEIGHT" || tab === "DASH" || tab === "NECK" || tab === "DIET") ? "none" : "flex";
+            dock.style.display = (tab === "WEIGHT" || tab === "DASH" || tab === "PLAN" || tab === "DIET") ? "none" : "flex";
         }
 
         renderTabContent();
@@ -1778,8 +1835,8 @@
             return;
         }
 
-        if (currentTab === "NECK") {
-            renderNeckTab(container);
+        if (currentTab === "PLAN") {
+            renderPlanTab(container);
             return;
         }
 
@@ -2034,6 +2091,246 @@
                 btn.textContent = "Log";
             }
         }, 5000);
+    }
+
+    // --- LIVE 20-WEEK PLAN & MILESTONES TAB ---
+    function getBestWorkingPerformance(exId, isBodyweightGoal) {
+        const workingLogs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === exId && !isDeloadLog(l)));
+        if (workingLogs.length === 0) return { val: 0, reps: 0, weighted: false };
+
+        if (isBodyweightGoal) {
+            const hasWeighted = workingLogs.some(l => l.weight > 0);
+            if (hasWeighted) {
+                let bestW = 0, bestR = 0;
+                workingLogs.forEach(l => {
+                    (l.sets || []).forEach(s => {
+                        if ((s.w || 0) > bestW || ((s.w || 0) === bestW && (s.r || 0) > bestR)) {
+                            bestW = s.w || 0; bestR = s.r || 0;
+                        }
+                    });
+                });
+                return { val: bestW, reps: bestR, weighted: true };
+            }
+            let maxReps = 0;
+            workingLogs.forEach(l => {
+                (l.sets || []).forEach(s => {
+                    if ((s.r || 0) > maxReps) maxReps = s.r || 0;
+                });
+            });
+            return { val: maxReps, reps: maxReps, weighted: false };
+        }
+
+        let bestW = 0, bestR = 0;
+        workingLogs.forEach(l => {
+            const sets = l.sets && Array.isArray(l.sets) ? l.sets : [{ w: l.weight || 0, r: l.s1 || 0 }];
+            sets.forEach(s => {
+                const w = s.w || 0;
+                const r = s.r || 0;
+                if (w > bestW || (w === bestW && r > bestR)) {
+                    bestW = w; bestR = r;
+                }
+            });
+        });
+        return { val: bestW, reps: bestR, weighted: true };
+    }
+
+    function toggleFullPlanTable() {
+        showFullPlanTable = !showFullPlanTable;
+        renderPlanTab(document.getElementById('tab-content'));
+    }
+
+    function selectPlanTableDay(day) {
+        planTableDay = day;
+        renderPlanTab(document.getElementById('tab-content'));
+    }
+
+    function renderPlanTab(container) {
+        const sortedAll = sortExerciseHistory(trainingLog);
+        const todayMs = dateToDayMs(getLocalDateStr());
+        const firstWorkoutMs = sortedAll.length > 0 ? dateToDayMs(sortedAll[0].date) : todayMs;
+        const daysElapsed = Math.max(0, Math.round((todayMs - firstWorkoutMs) / DAY_MS));
+        const currentWeek = Math.floor(daysElapsed / 7) + 1;
+
+        // Sessions since last Deload
+        const deloadLogs = sortedAll.filter(l => isDeloadLog(l));
+        const lastDeloadDate = deloadLogs.length > 0 ? deloadLogs[deloadLogs.length - 1].date : null;
+        const liftingAfterDeload = sortedAll.filter(l =>
+            !isDeloadLog(l) &&
+            (l.day === 'LEGS' || l.day === 'PUSH' || l.day === 'PULL') &&
+            (!lastDeloadDate || l.date > lastDeloadDate)
+        );
+        const sessionsSinceDeload = new Set(liftingAfterDeload.map(l => `${l.date}_${l.day}`)).size;
+        const deloadDue = sessionsSinceDeload >= 16;
+
+        // Current Bodyweight vs 80.5 kg Bulk Target
+        const sortedBw = [...bodyweightLog].sort((a, b) => dateToDayMs(a.date) - dateToDayMs(b.date));
+        const currBw = sortedBw.length > 0 ? sortedBw[sortedBw.length - 1].weight : 0;
+        const bwTarget = 80.5;
+        const bwPct = currBw > 0 ? Math.min(100, Math.max(0, Math.round(((currBw - 75.0) / (bwTarget - 75.0)) * 100))) : 0;
+
+        // Build Live Milestone Bars
+        let milestonesHtml = "";
+        ROADMAP_MILESTONES.forEach(m => {
+            const isBwMove = m.unit === "reps";
+            const best = getBestWorkingPerformance(m.id, isBwMove);
+            let currentDisplay = "0";
+            let pct = 0;
+
+            if (isBwMove && best.weighted) {
+                currentDisplay = `+${best.val}kg × ${best.reps}`;
+                pct = 100;
+            } else if (isBwMove) {
+                currentDisplay = `${best.val} / ${m.target} reps`;
+                pct = Math.min(100, Math.round((best.val / m.target) * 100));
+            } else {
+                currentDisplay = best.val > 0 ? `${best.val}k × ${best.reps} / ${m.target}k` : `0 / ${m.target} kg`;
+                pct = Math.min(100, Math.round((best.val / m.target) * 100));
+            }
+
+            const isDone = pct >= 100;
+            milestonesHtml += `
+                <div class="volume-row">
+                    <div class="volume-label-row">
+                        <span class="volume-muscle">${m.name}<span class="tier-badge ${m.tier}">${m.tierLabel}</span></span>
+                        <span class="volume-nums">${currentDisplay} <span class="volume-direct-tag">(${pct}%)</span></span>
+                    </div>
+                    <div class="volume-track">
+                        <div class="volume-fill ${isDone ? 'done' : (pct < 35 ? 'low' : '')}" style="width:${pct}%;"></div>
+                    </div>
+                </div>
+            `;
+        });
+
+        // Collapsible Checkpoint Table HTML
+        let checkpointTableHtml = "";
+        if (planTableDay === "LEGS") {
+            checkpointTableHtml = `
+                <table class="plan-table">
+                    <thead><tr><th>Checkpoint</th><th>Squat 🚀</th><th>RDL 🚀</th><th>Lunges 🔄</th><th>Calves</th></tr></thead>
+                    <tbody>
+                        <tr><td>Wk 4 (Early Jan)</td><td>48.5k×6</td><td>83.5k×8</td><td>28.5k×8</td><td>58.5k×14</td></tr>
+                        <tr class="deload-row"><td>Wk 6 (Deload)</td><td>34.5k×6</td><td>58.5k×8</td><td>12k KB×6</td><td>40k×12</td></tr>
+                        <tr><td>Wk 8 (Feb)</td><td>55k×7</td><td>90k×8</td><td>33.5k×8</td><td>65k×15</td></tr>
+                        <tr class="deload-row"><td>Wk 12 (Deload)</td><td>45k×6</td><td>66k×8</td><td>12k KB×6</td><td>48.5k×12</td></tr>
+                        <tr><td>Wk 16 (Mar)</td><td>75k×8</td><td>105k×9</td><td>45k×8</td><td>80k×14</td></tr>
+                        <tr class="deload-row"><td>Wk 18 (Deload)</td><td>53.5k×6</td><td>73.5k×8</td><td>12k KB×6</td><td>55k×12</td></tr>
+                        <tr><td><strong>Wk 20 (Apr)</strong></td><td><strong>85k×6–8</strong></td><td><strong>115k×8–10</strong></td><td><strong>50k×8–10</strong></td><td><strong>85k×15</strong></td></tr>
+                    </tbody>
+                </table>
+            `;
+        } else if (planTableDay === "PUSH") {
+            checkpointTableHtml = `
+                <table class="plan-table">
+                    <thead><tr><th>Checkpoint</th><th>Incline</th><th>OHP 🐢</th><th>Laterals 🐢</th><th>Triceps</th></tr></thead>
+                    <tbody>
+                        <tr><td>Wk 4 (Early Jan)</td><td>41k×8</td><td>28.5k×7</td><td>5k×13</td><td>16.5k×10</td></tr>
+                        <tr class="deload-row"><td>Wk 6 (Deload)</td><td>28.5k×7</td><td>20k×6</td><td>3.5k×10</td><td>12k×8</td></tr>
+                        <tr><td>Wk 8 (Feb)</td><td>45k×7</td><td>30k×7</td><td>5k×15 (3s)</td><td>18k×10</td></tr>
+                        <tr class="deload-row"><td>Wk 12 (Deload)</td><td>34.5k×7</td><td>21k×6</td><td>4k×10</td><td>13.5k×8</td></tr>
+                        <tr><td>Wk 16 (Mar)</td><td>55k×7</td><td>35k×7</td><td>7.5k×12</td><td>22k×10</td></tr>
+                        <tr class="deload-row"><td>Wk 18 (Deload)</td><td>38.5k×7</td><td>24.5k×6</td><td>5k×10</td><td>15k×8</td></tr>
+                        <tr><td><strong>Wk 20 (Apr)</strong></td><td><strong>60k×6–8</strong></td><td><strong>37.5k×6–8</strong></td><td><strong>8k×14–15</strong></td><td><strong>25k×10–12</strong></td></tr>
+                    </tbody>
+                </table>
+            `;
+        } else {
+            checkpointTableHtml = `
+                <table class="plan-table">
+                    <thead><tr><th>Checkpoint</th><th>Pull-ups</th><th>Pendlay</th><th>Shrugs 🚀</th><th>Std Curls 🐢</th></tr></thead>
+                    <tbody>
+                        <tr><td>Wk 4 (Early Jan)</td><td>8, 7 BW</td><td>46k×7</td><td>70k×12</td><td>23.5k×11</td></tr>
+                        <tr class="deload-row"><td>Wk 6 (Deload)</td><td>5, 4 (band)</td><td>31k×8</td><td>48.5k×10</td><td>16k×10</td></tr>
+                        <tr><td>Wk 8 (Feb)</td><td>10, 7 BW</td><td>50k×7</td><td>75k×12</td><td>25k×10</td></tr>
+                        <tr class="deload-row"><td>Wk 12 (Deload)</td><td>6, 5 BW</td><td>36k×8</td><td>55k×10</td><td>18k×10</td></tr>
+                        <tr><td>Wk 16 (Mar)</td><td>+2.5k×8</td><td>60k×7</td><td>90k×13</td><td>28.5k×11</td></tr>
+                        <tr class="deload-row"><td>Wk 18 (Deload)</td><td>BW×6</td><td>41k×8</td><td>63.5k×10</td><td>20k×10</td></tr>
+                        <tr><td><strong>Wk 20 (Apr)</strong></td><td><strong>+5k×7–8</strong></td><td><strong>65k×6–8</strong></td><td><strong>100k×12–15</strong></td><td><strong>30k×10–12</strong></td></tr>
+                    </tbody>
+                </table>
+            `;
+        }
+
+        container.innerHTML = `
+            <div class="section-header">
+                <div class="section-title">20-WEEK PLAN</div>
+                <span style="font-size:0.75rem; font-family:monospace; color:#aaa;">Week ${currentWeek} · Day ${daysElapsed}</span>
+            </div>
+
+            <div class="dash-metric-grid">
+                <div class="dash-metric-card">
+                    <div class="metric-label">Current Timeline</div>
+                    <div class="metric-value">Wk ${currentWeek}<span style="font-size:1rem; color:#888;"> / 20</span></div>
+                    <div class="metric-sub">${currentWeek <= 12 ? 'Phase 1: Lean Bulk' : (currentWeek <= 17 ? 'Phase 2: Mini-Cut' : 'Phase 3: Peak Rebound')}</div>
+                </div>
+                <div class="dash-metric-card">
+                    <div class="metric-label">Since Last Deload</div>
+                    <div class="metric-value" style="${deloadDue ? 'color:#fde047;' : ''}">${sessionsSinceDeload}<span style="font-size:1rem; color:#888;"> / 18</span></div>
+                    <div class="metric-sub">${deloadDue ? 'Deload cycle due soon!' : (lastDeloadDate ? `Last: ${lastDeloadDate.slice(5)} (~6 cycles)` : 'Lifting sessions')}</div>
+                </div>
+            </div>
+
+            <!-- Bodyweight Checkpoint Progress -->
+            <div class="volume-card">
+                <div class="volume-row">
+                    <div class="volume-label-row">
+                        <span class="volume-muscle">Phase 1 Bulk Checkpoint</span>
+                        <span class="volume-nums">${currBw > 0 ? currBw + ' kg' : '--'} / ${bwTarget} kg <span class="volume-direct-tag">(+0.25–0.35k/wk)</span></span>
+                    </div>
+                    <div class="volume-track">
+                        <div class="volume-fill ${currBw >= bwTarget ? 'done' : ''}" style="width:${bwPct}%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live 20-Week Strength Milestones -->
+            <div class="volume-card">
+                <div class="card-top">
+                    <span class="exercise-name" style="font-size:0.85rem;">Live 20-Week Milestones</span>
+                    <span class="exercise-target">★ = Physique Changers</span>
+                </div>
+                ${milestonesHtml}
+            </div>
+
+            <!-- 3-Phase Roadmap Summary -->
+            <div class="card">
+                <div class="card-top">
+                    <span class="exercise-name" style="font-size:0.85rem;">Phases & Rules</span>
+                    <span class="exercise-target">Nov → Apr</span>
+                </div>
+                <div class="phase-list">
+                    <div class="phase-row ${currentWeek <= 12 ? 'active-phase' : ''}">
+                        <div class="phase-title"><span>Phase 1: Lean Bulk</span><span style="color:#888; font-family:monospace;">Wks 1–12</span></div>
+                        <div class="phase-desc">Gain +0.25–0.35 kg/wk up to ~80.5–81 kg (~2,650–2,800 kcal, 160g+ P). Push strength PRs.</div>
+                    </div>
+                    <div class="phase-row ${currentWeek >= 13 && currentWeek <= 17 ? 'active-phase' : ''}">
+                        <div class="phase-title"><span>Phase 2: 5-Wk Mini-Cut</span><span style="color:#888; font-family:monospace;">Wks 13–17</span></div>
+                        <div class="phase-desc">Drop ~500 kcal/day to ~78–78.5 kg to reveal sharp boxer abs while holding heavy weights steady.</div>
+                    </div>
+                    <div class="phase-row ${currentWeek >= 18 ? 'active-phase' : ''}">
+                        <div class="phase-title"><span>Phase 3: Peak Rebound</span><span style="color:#888; font-family:monospace;">Wks 18–20</span></div>
+                        <div class="phase-desc">Deload Wk 18, raise food slightly to maintenance, and lock in 20-week PRs lean & athletic.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Collapsible Checkpoint Table -->
+            <div class="warmup-card">
+                <div class="warmup-header">
+                    <span class="warmup-title">📋 20-Week Checkpoint Table</span>
+                    <button class="warmup-toggle-btn" onclick="toggleFullPlanTable()">${showFullPlanTable ? 'Hide' : 'Show Table'}</button>
+                </div>
+                ${showFullPlanTable ? `
+                    <div class="day-toggle-bar" style="grid-template-columns: repeat(3, 1fr); margin-bottom:4px; margin-top:4px;">
+                        <button class="day-toggle-btn ${planTableDay === 'LEGS' ? 'active' : ''}" onclick="selectPlanTableDay('LEGS')">LEGS</button>
+                        <button class="day-toggle-btn ${planTableDay === 'PUSH' ? 'active' : ''}" onclick="selectPlanTableDay('PUSH')">PUSH</button>
+                        <button class="day-toggle-btn ${planTableDay === 'PULL' ? 'active' : ''}" onclick="selectPlanTableDay('PULL')">PULL</button>
+                    </div>
+                    <div class="plan-table-wrap">
+                        ${checkpointTableHtml}
+                    </div>
+                ` : ''}
+            </div>
+        `;
     }
 
     // --- DAILY DIET TRACKER TAB ---
@@ -2470,104 +2767,6 @@
         renderDietTab(document.getElementById('tab-content'));
     }
 
-    // --- DAILY TECH-NECK TAB ---
-    function renderNeckTab(container) {
-        const todayStr = getLocalDateStr();
-        const selectedDate = document.getElementById('neck-date-select') ? document.getElementById('neck-date-select').value : todayStr;
-        const currentData = neckLogs[selectedDate] || { items: {}, notes: "", completed: 0 };
-
-        const allDates = Object.keys(neckLogs).sort();
-        const totalDaysDone = allDates.filter(d => neckLogs[d] && neckLogs[d].completed >= 2).length;
-
-        let checkedCount = 0;
-        NECK_PROTOCOL.forEach(item => {
-            if (currentData.items && currentData.items[item.id]) checkedCount++;
-        });
-        const percent = Math.round((checkedCount / NECK_PROTOCOL.length) * 100);
-
-        let checklistHtml = "";
-        NECK_PROTOCOL.forEach((item, idx) => {
-            const isChecked = currentData.items && currentData.items[item.id];
-            checklistHtml += `
-                <div class="neck-item-card ${isChecked ? 'completed' : ''}" onclick="toggleNeckCheck('${selectedDate}', '${item.id}')">
-                    <div class="neck-checkbox"></div>
-                    <div class="neck-item-content">
-                        <span class="neck-item-name">${idx + 1}. ${item.name}</span>
-                        <span class="neck-item-cue">${item.cue}</span>
-                    </div>
-                </div>
-            `;
-        });
-
-        container.innerHTML = `
-            <div class="section-header">
-                <div class="section-title">TECH-NECK RESET</div>
-                <input type="date" id="neck-date-select" class="session-date-picker" value="${selectedDate}" onchange="renderNeckTab(document.getElementById('tab-content'))">
-            </div>
-
-            <div class="dash-metric-grid">
-                <div class="dash-metric-card">
-                    <div class="metric-label">Today's Progress</div>
-                    <div class="metric-value">${percent}%</div>
-                    <div class="neck-progress-track">
-                        <div class="neck-progress-fill" style="width:${percent}%;"></div>
-                    </div>
-                </div>
-                <div class="dash-metric-card">
-                    <div class="metric-label">Completed Sessions</div>
-                    <div class="metric-value">${totalDaysDone}</div>
-                    <div class="metric-sub">Days with 2+ drills done</div>
-                </div>
-            </div>
-
-            <div class="card" style="padding:10px 12px; font-size:0.75rem; color:#888; line-height:1.4;">
-                <strong style="color:#fff;">Auto-Synced With Your Workouts:</strong>
-                2–3 of these drills now show up right at the bottom of your LEGS, PUSH, PULL & REC tabs—checking them there updates this log automatically.
-            </div>
-
-            <div style="display:flex; flex-direction:column; gap:8px;">
-                ${checklistHtml}
-            </div>
-
-            <div class="card" style="margin-top:10px;">
-                <span class="exercise-name" style="font-size:0.8rem;">Daily Posture Notes</span>
-                <input type="text" id="neck-notes-input" class="notes-input" style="width:100%;" placeholder="e.g. traps looser today, chin staying back" value="${escapeHtml(currentData.notes || '')}" onblur="saveNeckNotes('${selectedDate}', this.value)">
-            </div>
-        `;
-    }
-
-    function toggleNeckCheck(dateStr, itemId) {
-        const currentData = neckLogs[dateStr] || { items: {}, notes: "", completed: 0 };
-        if (!currentData.items) currentData.items = {};
-
-        currentData.items[itemId] = !currentData.items[itemId];
-
-        let count = 0;
-        NECK_PROTOCOL.forEach(item => {
-            if (currentData.items[item.id]) count++;
-        });
-        currentData.completed = count;
-        currentData.date = dateStr;
-        currentData.timestamp = Date.now();
-
-        neckLogs[dateStr] = currentData;
-        localStorage.setItem('neck_log_cache', JSON.stringify(neckLogs));
-        neckDbRef.child(dateStr).set(currentData);
-
-        renderNeckTab(document.getElementById('tab-content'));
-    }
-
-    function saveNeckNotes(dateStr, notesText) {
-        const currentData = neckLogs[dateStr] || { items: {}, notes: "", completed: 0 };
-        currentData.notes = notesText;
-        currentData.date = dateStr;
-        currentData.timestamp = Date.now();
-
-        neckLogs[dateStr] = currentData;
-        localStorage.setItem('neck_log_cache', JSON.stringify(neckLogs));
-        neckDbRef.child(dateStr).set(currentData);
-    }
-
     // --- BODYWEIGHT TRACKING TAB (ROLLING 7D + LINEAR TREND + TARGET PACE LINE) ---
     function getRolling7DayAvgAt(sortedLogs, anchorMs) {
         const startMs = anchorMs - (6 * DAY_MS);
@@ -2616,7 +2815,6 @@
         const todayMs = dateToDayMs(getLocalDateStr());
         const latestMs = sortedLogs.length > 0 ? dateToDayMs(sortedLogs[sortedLogs.length - 1].date) : todayMs;
 
-        // 1. True Last-7-Days Average
         let curr7 = getRolling7DayAvgAt(sortedLogs, todayMs);
         let anchorMs = todayMs;
         let avgSub = "Past 7 calendar days";
@@ -2631,7 +2829,6 @@
 
         const current7DayAvg = curr7 ? curr7.avg.toFixed(2) : "--";
 
-        // 2. Smooth Rolling Trend (Last 7d vs Prior 7d)
         let rollingRateDisplay = "--";
         let rollingSub = "Last 7d vs prior 7d";
         if (curr7) {
@@ -2645,7 +2842,6 @@
             }
         }
 
-        // 3. True Overall Weekly Rate (Least-squares trendline across history)
         const overall = calculateOverallWeightSlope(sortedLogs);
         let overallRateDisplay = "--";
         let overallSub = "Need 5+ days of data";
@@ -2668,7 +2864,6 @@
             }
         }
 
-        // 4. Total Change since first log
         let totalChangeDisplay = "--";
         let totalChangeSub = "Log 2+ weigh-ins";
         if (sortedLogs.length >= 2) {
@@ -2681,7 +2876,6 @@
             totalChangeSub = `Since ${firstLog.date.slice(5)} (${weeks}w)`;
         }
 
-        // Build rolling 7-day average points & ideal +0.30 kg/wk target pace points
         const rollingPoints = sortedLogs.map(l => {
             const ms = dateToDayMs(l.date);
             const res = getRolling7DayAvgAt(sortedLogs, ms);
