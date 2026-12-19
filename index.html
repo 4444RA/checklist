@@ -509,6 +509,45 @@
         .diet-macro-sub {
             font-size: 0.62rem;
             color: #666;
+            font-family: monospace;
+        }
+        .diet-macro-rem {
+            font-size: 0.64rem;
+            font-family: monospace;
+            font-weight: 600;
+            margin-top: 1px;
+        }
+        .diet-macro-bar {
+            width: 100%;
+            height: 3px;
+            background: #1a1a1a;
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 3px;
+        }
+        .diet-macro-bar-fill {
+            height: 100%;
+            background: #ffffff;
+            transition: width 0.3s ease;
+        }
+        .diet-macro-bar-fill.met {
+            background: #4ade80;
+        }
+        .diet-goal-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+        .diet-goal-field {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .diet-goal-field label {
+            font-size: 0.6rem;
+            color: #777;
+            text-transform: uppercase;
+            font-weight: 600;
         }
         .diet-status-pill {
             font-size: 0.68rem;
@@ -982,13 +1021,20 @@
         return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
     }
 
+    let rawCachedDietTarget = JSON.parse(localStorage.getItem('diet_target_cache')) || {};
+    let dietTarget = {
+        calories: parseInt(rawCachedDietTarget.calories) || 2650,
+        protein: parseInt(rawCachedDietTarget.protein) || 170,
+        carbs: parseInt(rawCachedDietTarget.carbs) || 335,
+        fat: parseInt(rawCachedDietTarget.fat) || 70
+    };
+
     let currentTab = "LEGS";
     let isDeloadMode = localStorage.getItem('deload_mode_active') === 'true';
     let trainingLog = JSON.parse(localStorage.getItem('workout_log_cache')) || [];
     let bodyweightLog = JSON.parse(localStorage.getItem('bw_log_cache')) || [];
     let neckLogs = JSON.parse(localStorage.getItem('neck_log_cache')) || {};
     let dietLogs = JSON.parse(localStorage.getItem('diet_log_cache')) || {};
-    let dietTarget = JSON.parse(localStorage.getItem('diet_target_cache')) || { calories: 2800, protein: 160 };
     let selectedDietDate = getLocalDateStr();
     let dietServingMultiplier = 1;
     let dietSearchQuery = "";
@@ -1607,7 +1653,12 @@
     dietTargetDbRef.on('value', snapshot => {
         const val = snapshot.val();
         if (val && val.calories) {
-            dietTarget = val;
+            dietTarget = {
+                calories: parseInt(val.calories) || 2650,
+                protein: parseInt(val.protein) || 170,
+                carbs: parseInt(val.carbs) || 335,
+                fat: parseInt(val.fat) || 70
+            };
             localStorage.setItem('diet_target_cache', JSON.stringify(dietTarget));
             if (currentTab === "DIET") renderTabContent();
         }
@@ -2151,7 +2202,6 @@
         const daysElapsed = Math.max(0, Math.round((todayMs - firstWorkoutMs) / DAY_MS));
         const currentWeek = Math.floor(daysElapsed / 7) + 1;
 
-        // Sessions since last Deload
         const deloadLogs = sortedAll.filter(l => isDeloadLog(l));
         const lastDeloadDate = deloadLogs.length > 0 ? deloadLogs[deloadLogs.length - 1].date : null;
         const liftingAfterDeload = sortedAll.filter(l =>
@@ -2162,13 +2212,11 @@
         const sessionsSinceDeload = new Set(liftingAfterDeload.map(l => `${l.date}_${l.day}`)).size;
         const deloadDue = sessionsSinceDeload >= 16;
 
-        // Current Bodyweight vs 80.5 kg Bulk Target
         const sortedBw = [...bodyweightLog].sort((a, b) => dateToDayMs(a.date) - dateToDayMs(b.date));
         const currBw = sortedBw.length > 0 ? sortedBw[sortedBw.length - 1].weight : 0;
         const bwTarget = 80.5;
         const bwPct = currBw > 0 ? Math.min(100, Math.max(0, Math.round(((currBw - 75.0) / (bwTarget - 75.0)) * 100))) : 0;
 
-        // Build Live Milestone Bars
         let milestonesHtml = "";
         ROADMAP_MILESTONES.forEach(m => {
             const isBwMove = m.unit === "reps";
@@ -2201,7 +2249,6 @@
             `;
         });
 
-        // Collapsible Checkpoint Table HTML
         let checkpointTableHtml = "";
         if (planTableDay === "LEGS") {
             checkpointTableHtml = `
@@ -2269,7 +2316,6 @@
                 </div>
             </div>
 
-            <!-- Bodyweight Checkpoint Progress -->
             <div class="volume-card">
                 <div class="volume-row">
                     <div class="volume-label-row">
@@ -2282,7 +2328,6 @@
                 </div>
             </div>
 
-            <!-- Live 20-Week Strength Milestones -->
             <div class="volume-card">
                 <div class="card-top">
                     <span class="exercise-name" style="font-size:0.85rem;">Live 20-Week Milestones</span>
@@ -2291,7 +2336,6 @@
                 ${milestonesHtml}
             </div>
 
-            <!-- 3-Phase Roadmap Summary -->
             <div class="card">
                 <div class="card-top">
                     <span class="exercise-name" style="font-size:0.85rem;">Phases & Rules</span>
@@ -2300,7 +2344,7 @@
                 <div class="phase-list">
                     <div class="phase-row ${currentWeek <= 12 ? 'active-phase' : ''}">
                         <div class="phase-title"><span>Phase 1: Lean Bulk</span><span style="color:#888; font-family:monospace;">Wks 1–12</span></div>
-                        <div class="phase-desc">Gain +0.25–0.35 kg/wk up to ~80.5–81 kg (~2,650–2,800 kcal, 160g+ P). Push strength PRs.</div>
+                        <div class="phase-desc">Gain +0.25–0.35 kg/wk up to ~80.5–81 kg (~2,650 kcal, 170P / 335C / 70F). Push strength PRs.</div>
                     </div>
                     <div class="phase-row ${currentWeek >= 13 && currentWeek <= 17 ? 'active-phase' : ''}">
                         <div class="phase-title"><span>Phase 2: 5-Wk Mini-Cut</span><span style="color:#888; font-family:monospace;">Wks 13–17</span></div>
@@ -2313,7 +2357,6 @@
                 </div>
             </div>
 
-            <!-- Collapsible Checkpoint Table -->
             <div class="warmup-card">
                 <div class="warmup-header">
                     <span class="warmup-title">📋 20-Week Checkpoint Table</span>
@@ -2355,6 +2398,26 @@
         }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
     }
 
+    function buildMacroCell(label, current, target) {
+        const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
+        const diff = round1(target - current);
+        const isMet = target > 0 && current >= target;
+        const remText = target > 0
+            ? (diff > 0 ? `${diff}g left` : (diff === 0 ? 'Goal ✓' : `+${Math.abs(diff)}g over`))
+            : 'no goal';
+        const remColor = diff < 0 ? '#fef08a' : (isMet ? '#86efac' : '#999');
+
+        return `
+            <div class="diet-macro-cell">
+                <span class="diet-macro-label">${label}</span>
+                <span class="diet-macro-val">${current}g</span>
+                <span class="diet-macro-sub">/ ${target}g</span>
+                <span class="diet-macro-rem" style="color:${remColor};">${remText}</span>
+                <div class="diet-macro-bar"><div class="diet-macro-bar-fill ${isMet ? 'met' : ''}" style="width:${pct}%;"></div></div>
+            </div>
+        `;
+    }
+
     function toggleOatsRecipe() {
         showOatsRecipe = !showOatsRecipe;
         renderDietTab(document.getElementById('tab-content'));
@@ -2368,8 +2431,11 @@
         const totalC = round1(totals.carbs);
         const totalF = round1(totals.fat);
 
-        const targetCal = parseInt(dietTarget.calories) || 2800;
-        const targetP = parseInt(dietTarget.protein) || 0;
+        const targetCal = parseInt(dietTarget.calories) || 2650;
+        const targetP = parseInt(dietTarget.protein) || 170;
+        const targetC = parseInt(dietTarget.carbs) || 335;
+        const targetF = parseInt(dietTarget.fat) || 70;
+
         const calPercent = Math.min(100, Math.round((totalCal / targetCal) * 100));
         const diffCal = targetCal - totalCal;
         const statusText = diffCal >= 0 ? `${diffCal} kcal left` : `+${Math.abs(diffCal)} kcal over`;
@@ -2519,30 +2585,32 @@
                 ${showDietGoalEditor ? `
                     <div style="background:#0c0c0c; border:1px solid #222; border-radius:6px; padding:10px; display:flex; flex-direction:column; gap:8px;">
                         <div style="font-size:0.68rem; color:#888; font-weight:600; text-transform:uppercase;">Daily Targets</div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:center;">
-                            <input type="number" id="diet-goal-cal" class="num-input" value="${targetCal}" placeholder="kcal">
-                            <input type="number" id="diet-goal-pro" class="num-input" value="${targetP}" placeholder="Protein g">
-                            <button class="save-btn" onclick="saveDietGoals()">Save</button>
+                        <div class="diet-goal-grid">
+                            <div class="diet-goal-field">
+                                <label>Calories (kcal)</label>
+                                <input type="number" id="diet-goal-cal" class="num-input" value="${targetCal}">
+                            </div>
+                            <div class="diet-goal-field">
+                                <label>Protein (g)</label>
+                                <input type="number" id="diet-goal-pro" class="num-input" value="${targetP}">
+                            </div>
+                            <div class="diet-goal-field">
+                                <label>Carbs (g)</label>
+                                <input type="number" id="diet-goal-carb" class="num-input" value="${targetC}">
+                            </div>
+                            <div class="diet-goal-field">
+                                <label>Fat (g)</label>
+                                <input type="number" id="diet-goal-fat" class="num-input" value="${targetF}">
+                            </div>
                         </div>
+                        <button class="save-btn" style="width:100%;" onclick="saveDietGoals()">Save Macro Goals</button>
                     </div>
                 ` : ''}
 
                 <div class="diet-macro-grid">
-                    <div class="diet-macro-cell">
-                        <span class="diet-macro-label">Protein</span>
-                        <span class="diet-macro-val">${totalP}g</span>
-                        <span class="diet-macro-sub">${targetP > 0 ? `/ ${targetP}g` : 'total'}</span>
-                    </div>
-                    <div class="diet-macro-cell">
-                        <span class="diet-macro-label">Carbs</span>
-                        <span class="diet-macro-val">${totalC}g</span>
-                        <span class="diet-macro-sub">total</span>
-                    </div>
-                    <div class="diet-macro-cell">
-                        <span class="diet-macro-label">Fat</span>
-                        <span class="diet-macro-val">${totalF}g</span>
-                        <span class="diet-macro-sub">total</span>
-                    </div>
+                    ${buildMacroCell('Protein', totalP, targetP)}
+                    ${buildMacroCell('Carbs', totalC, targetC)}
+                    ${buildMacroCell('Fat', totalF, targetF)}
                 </div>
             </div>
 
@@ -2647,11 +2715,13 @@
     function saveDietGoals() {
         const cal = parseInt(document.getElementById('diet-goal-cal').value);
         const pro = parseInt(document.getElementById('diet-goal-pro').value) || 0;
+        const carb = parseInt(document.getElementById('diet-goal-carb').value) || 0;
+        const fat = parseInt(document.getElementById('diet-goal-fat').value) || 0;
         if (!cal || cal <= 0) {
             alert("Please enter a valid calorie target.");
             return;
         }
-        dietTarget = { calories: cal, protein: pro };
+        dietTarget = { calories: cal, protein: pro, carbs: carb, fat: fat };
         localStorage.setItem('diet_target_cache', JSON.stringify(dietTarget));
         dietTargetDbRef.set(dietTarget);
         showDietGoalEditor = false;
