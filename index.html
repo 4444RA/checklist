@@ -101,7 +101,7 @@
         }
         .deload-fill-btn:active { opacity: 0.75; }
 
-        /* Warm-up card */
+        /* Warm-up & Recipe Cards */
         .warmup-card {
             background: #0d0d0d;
             border: 1px dashed #2a2a2a;
@@ -550,6 +550,44 @@
             background: #ffffff;
             color: #000000;
         }
+        .diet-recipe-btn {
+            background: transparent;
+            border: 1px solid #2c2c2c;
+            color: #aaa;
+            font-size: 0.65rem;
+            font-weight: 600;
+            padding: 5px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .diet-recipe-btn:hover {
+            color: #fff;
+            border-color: #555;
+        }
+        .diet-recipe-table {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            background: #080808;
+            border: 1px solid #202020;
+            border-radius: 6px;
+            padding: 9px 10px;
+        }
+        .diet-recipe-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            font-size: 0.72rem;
+            border-bottom: 1px solid #141414;
+            padding-bottom: 4px;
+        }
+        .diet-recipe-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
         .diet-log-item {
             background: #0d0d0d;
             border: 1px solid #1f1f1f;
@@ -746,12 +784,12 @@
     const KB_EXERCISES = ["kb_reverse_lunge", "swings", "tgu", "suitcase_carry", "kb_push_press"];
 
     const REP_RANGES = {
-        squat:            { min: 6, max: 8, minJump: 1.0 },
-        rdl:              { min: 8, max: 10, minJump: 1.5 },
-        incline_bench:    { min: 6, max: 8, minJump: 1.0 },
-        ohp:              { min: 6, max: 8, minJump: 1.0 },
-        pendlay:          { min: 6, max: 8, minJump: 1.0 },
-        shrugs:           { min: 10, max: 15, minJump: 1.5 },
+        squat:            { min: 6, max: 8, minJump: 2.5, bonusPerRep: 1.25 },
+        rdl:              { min: 8, max: 10, minJump: 2.5, bonusPerRep: 1.25 },
+        incline_bench:    { min: 6, max: 8, minJump: 1.0, bonusPerRep: 0.75 },
+        ohp:              { min: 6, max: 8, minJump: 1.0, bonusPerRep: 0.75 },
+        pendlay:          { min: 6, max: 8, minJump: 1.5, bonusPerRep: 0.75 },
+        shrugs:           { min: 10, max: 15, minJump: 2.5, bonusPerRep: 1.25 },
         kb_reverse_lunge: { min: 8, max: 10 },
         swings:           { min: 10, max: 10 },
         calf_core:        { min: 12, max: 15, minJump: 2.5 },
@@ -808,8 +846,25 @@
         REC:  ["suboccipital", "band_tuck", "facepull_tuck", "underhand_pullapart"]
     };
 
-    // Daily Eating Preset Foods
+    // Daily Eating Preset Foods (includes Biscoff Overnight Oats + 30g Protein Shake)
     const DIET_FOODS = [
+        {
+            id: "overnight_oats",
+            name: "Biscoff Overnight Oats (1 bowl)",
+            calories: 516,
+            protein: 35,
+            carbs: 53,
+            fat: 18.9,
+            recipe: [
+                { item: "Rolled oats (40 g)", macros: "152 kcal · 5.3P · 27C · 3F" },
+                { item: "0% Greek yoghurt (150 g)", macros: "89 kcal · 15P · 5.4C · 0.3F" },
+                { item: "Protein powder (15 g)", macros: "60 kcal · 12P · 0.9C · 0.8F" },
+                { item: "Full-cream milk (60 ml)", macros: "39 kcal · 2P · 2.9C · 2.2F" },
+                { item: "Sugar-free syrup", macros: "0 kcal · 0P · 0C · 0F" },
+                { item: "Biscoff spread (30 g)", macros: "176 kcal · 0.7P · 16.8C · 12.6F" }
+            ]
+        },
+        { id: "protein_shake_30", name: "Protein powder shake (30g, no milk)", calories: 120, protein: 24, carbs: 1.7, fat: 1.5 },
         { id: "eggs_2", name: "Eggs (2 large)", calories: 144, protein: 13, carbs: 1, fat: 10 },
         { id: "ice_cream", name: "Ice cream (100g)", calories: 207, protein: 4, carbs: 24, fat: 11 },
         { id: "lasagne", name: "Lasagne (1 serving)", calories: 750, protein: 45, carbs: 50, fat: 35 },
@@ -845,9 +900,8 @@
             { id: "boxer_core", name: "Boxer Core (Deadbug Tuck + Bicycles)", target: "3 × 25–30s Deadbug Tuck / 12–15 Bicycles", sets: 3 }
         ],
         PULL: [
-            { id: "chins", name: "Pull-ups / Band Assisted", target: "2 × 5–8 reps (Overhand · Start Fresh)", sets: 2 },
+            { id: "chins", name: "Pull-ups / Band Assisted", target: "3 × 5–8 reps (Overhand · Start Fresh)", sets: 3 },
             { id: "pendlay", name: "Barbell Pendlay Row", target: "2 × 6–8 reps (Strict Squeeze · Top + Back-off)", sets: 2, backoff: true },
-            { id: "band_pulldown", name: "Band Straight-Arm Pulldown", target: "2 × 12–15 reps (Lat Stretch)", sets: 2 },
             { id: "rear_delt", name: "Dumbbell Rear-Delt Fly", target: "2 × 12–15 reps", sets: 2 },
             { id: "shrugs", name: "Barbell or DB Shrugs", target: "2 × 10–15 reps (Pause at top)", sets: 2 },
             { id: "curls", name: "Curls (Standard ↔ Hammer Alt)", target: "3 × 8–12 reps (Alternate each PULL)", sets: 3 },
@@ -883,6 +937,7 @@
     let dietSearchQuery = "";
     let showDietGoalEditor = false;
     let showCustomFoodForm = false;
+    let showOatsRecipe = false;
 
     let chartDay = "LEGS";
     let activeChartInstances = [];
@@ -1020,7 +1075,7 @@
         return Math.round(rawBack * 2) / 2;
     }
 
-    // --- RECOMMENDED PROGRESSION TARGET (IGNORES DELOAD LOGS!) ---
+    // --- RECOMMENDED PROGRESSION TARGET (IGNORES DELOAD LOGS + REP-OVERSHOOT SCALING) ---
     function getNextTargetPrescription(exercise, workingHistory, workingPrev, latestAny) {
         const wasLastDeload = latestAny && isDeloadLog(latestAny);
         const refTag = (wasLastDeload && workingPrev && workingPrev.date)
@@ -1093,13 +1148,17 @@
         }
         if (exercise.id === "chins") {
             const setsArr = workingPrev.sets || [];
-            const r2 = setsArr[1] ? (setsArr[1].r || 0) : r1;
-            const nextR1 = r1 < range.max ? r1 + 1 : r1;
-            const nextR2 = r2 < range.max ? r2 + 1 : r2;
-            const cue = (r1 >= range.max && r2 >= range.max)
-                ? `Add +2.5 kg or hit ${r1 + 1}, ${r2 + 1} clean`
-                : `Aim ${nextR1}, ${nextR2} reps (BW)${refTag}`;
-            return { weight: null, backWeight: null, label: cue };
+            const r2 = setsArr[1] ? (setsArr[1].r || 0) : 0;
+            const r3 = setsArr[2] ? (setsArr[2].r || 0) : 0;
+            if (r1 >= range.max && r2 >= range.max && r3 >= range.max) {
+                return { weight: null, backWeight: null, label: `Add +2.5 kg or hit ${r1 + 1}, ${r2 + 1}, ${r3 + 1} clean${refTag}` };
+            }
+            const nextReps = [0, 1, 2].map(idx => {
+                const cur = setsArr[idx] ? (setsArr[idx].r || 0) : 0;
+                if (cur === 0) return idx === 2 ? 4 : 5;
+                return cur < range.max ? cur + 1 : cur;
+            });
+            return { weight: null, backWeight: null, label: `Aim ${nextReps.join(', ')} reps (BW)${refTag}` };
         }
         if (exercise.id === "pushups") {
             const totalReps = (workingPrev.sets || []).reduce((s, x) => s + (x.r || 0), 0);
@@ -1130,9 +1189,15 @@
             return { weight: null, backWeight: null, label: `20–30 min easy pace` };
         }
 
+        // Barbell Compounds (with rep-overshoot jump scaling!)
         if (BARBELL_EXERCISES.includes(exercise.id)) {
             if (r1 >= range.max) {
-                const nextObj = findNextBarbellWeight(w1, range.minJump || 1.0);
+                const baseJump = range.minJump || 1.0;
+                const extraReps = Math.max(0, r1 - range.max);
+                const bonusPerRep = range.bonusPerRep || 0.75;
+                const scaledJump = Math.min(6.0, baseJump + (extraReps * bonusPerRep));
+
+                const nextObj = findNextBarbellWeight(w1, scaledJump);
                 const backW = exercise.backoff ? getBackoffWeight(exercise.id, nextObj.weight) : nextObj.weight;
                 const backTxt = exercise.backoff ? ` · Back ${backW}k` : '';
                 return {
@@ -1993,6 +2058,11 @@
         }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
     }
 
+    function toggleOatsRecipe() {
+        showOatsRecipe = !showOatsRecipe;
+        renderDietTab(document.getElementById('tab-content'));
+    }
+
     function renderDietTab(container) {
         const entries = getDietEntriesForDate(selectedDietDate);
         const totals = calculateDayTotals(entries);
@@ -2036,6 +2106,25 @@
             });
         }
 
+        const oatsFood = DIET_FOODS.find(f => f.id === "overnight_oats");
+        let oatsRecipeRowsHtml = "";
+        if (oatsFood && oatsFood.recipe) {
+            oatsFood.recipe.forEach(r => {
+                oatsRecipeRowsHtml += `
+                    <div class="diet-recipe-row">
+                        <span style="color:#eee; font-weight:500;">${r.item}</span>
+                        <span style="color:#888; font-family:monospace; font-size:0.65rem;">${r.macros}</span>
+                    </div>
+                `;
+            });
+            oatsRecipeRowsHtml += `
+                <div class="diet-recipe-row" style="padding-top:4px; border-top:1px solid #262626; border-bottom:none;">
+                    <strong style="color:#fff;">Total (1 bowl)</strong>
+                    <strong style="color:#fff; font-family:monospace; font-size:0.68rem;">516 kcal · 35P · 53C · 18.9F</strong>
+                </div>
+            `;
+        }
+
         const query = dietSearchQuery.trim().toLowerCase();
         const filteredFoods = DIET_FOODS.filter(f => !query || f.name.toLowerCase().includes(query));
         const mult = dietServingMultiplier > 0 ? dietServingMultiplier : 1;
@@ -2050,6 +2139,9 @@
                 const pCarb = round1(food.carbs * mult);
                 const pFat = round1(food.fat * mult);
                 const multLabel = mult === 1 ? "" : ` (${mult}×)`;
+                const recipeBtnHtml = food.recipe
+                    ? `<button class="diet-recipe-btn" onclick="toggleOatsRecipe()">${showOatsRecipe ? 'Hide Recipe' : 'Recipe'}</button>`
+                    : '';
 
                 presetHtml += `
                     <div class="diet-food-row">
@@ -2057,7 +2149,10 @@
                             <span class="diet-food-name">${food.name}</span>
                             <span class="diet-food-macros">${pCal} kcal · ${pPro}P · ${pCarb}C · ${pFat}F${multLabel}</span>
                         </div>
-                        <button class="diet-add-btn" onclick="addPresetFood('${food.id}')">+ Add</button>
+                        <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+                            ${recipeBtnHtml}
+                            <button class="diet-add-btn" onclick="addPresetFood('${food.id}')">+ Add</button>
+                        </div>
                     </div>
                 `;
             });
@@ -2164,6 +2259,22 @@
                 </div>
             </div>
 
+            <!-- Collapsible Overnight Oats Recipe Card -->
+            <div class="warmup-card">
+                <div class="warmup-header">
+                    <span class="warmup-title">📖 Overnight Oats Recipe</span>
+                    <button class="warmup-toggle-btn" onclick="toggleOatsRecipe()">${showOatsRecipe ? 'Hide' : 'Show Ingredients'}</button>
+                </div>
+                ${showOatsRecipe ? `
+                    <div class="diet-recipe-table">
+                        ${oatsRecipeRowsHtml}
+                    </div>
+                    <div style="font-size:0.65rem; color:#777; line-height:1.35;">
+                        Mix oats, yoghurt, protein powder, full-cream milk & sugar-free syrup, top with melted/softened Biscoff spread, and chill overnight.
+                    </div>
+                ` : ''}
+            </div>
+
             <div class="card">
                 <div class="card-top">
                     <span class="exercise-name">Quick-Add Foods</span>
@@ -2197,7 +2308,7 @@
                     </div>
                 </div>
 
-                <input type="text" id="diet-search-input" class="notes-input" placeholder="Filter foods (e.g. chicken, milk, oats)..." value="${escapeHtml(dietSearchQuery)}" oninput="updateDietSearch(this.value)">
+                <input type="text" id="diet-search-input" class="notes-input" placeholder="Filter foods (e.g. oats, protein, chicken)..." value="${escapeHtml(dietSearchQuery)}" oninput="updateDietSearch(this.value)">
 
                 <div class="diet-food-list">
                     ${presetHtml}
