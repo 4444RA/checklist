@@ -182,12 +182,17 @@
         .alt-cue-pill {
             background: #101010; border: 1px solid #262626; border-radius: 6px;
             padding: 5px 10px; font-size: 0.72rem; color: #ddd; font-family: monospace;
+            line-height: 1.35;
         }
 
-        /* Auto Warm-up Ramp Line */
+        /* Auto Warm-up Ramp & Pair Hint Lines */
         .warmup-ramp-line {
             font-size: 0.68rem; color: #999; font-family: monospace;
             padding: 2px 4px 0 4px; letter-spacing: 0.01em;
+        }
+        .pair-hint-line {
+            font-size: 0.67rem; color: #888; font-family: monospace;
+            padding: 0 4px; line-height: 1.3;
         }
 
         /* Sets block with dynamic controls */
@@ -888,6 +893,16 @@
         tgu:              { min: 3, max: 5 },
         suitcase_carry:   { min: 30, max: 40 },
         brisk_walk:       { min: 20, max: 30 }
+    };
+
+    // Ab Pairing Ideas (Zero-Overlap Supersets)
+    const PAIR_IDEAS = {
+        boxer_core:     { type: "pill", text: "🔗 Pair Idea: Alternate sets with Lateral Raises or Tricep Ext (3×3 match · saves ~4 min)" },
+        hanging_raises: { type: "pill", text: "🔗 Pair Idea: Alternate sets with Rear-Delt Fly or Shrugs · log real reps (e.g. 10, 8, 7)" },
+        lateral_raises: { type: "hint", text: "🔗 Tip: Great to superset between sets with Boxer Core below" },
+        tricep_ext:     { type: "hint", text: "🔗 Tip: Great to superset between sets with Boxer Core below" },
+        rear_delt:      { type: "hint", text: "🔗 Tip: Great to superset between sets with Hanging Raises below" },
+        shrugs:         { type: "hint", text: "🔗 Tip: Superset between sets with Hanging Raises below (or after if grip tired)" }
     };
 
     // 20-Week Milestone Targets
@@ -2022,6 +2037,17 @@
                 altCueHtml = `<div class="alt-cue-pill">⚡ Today: ${suggestedCurl}</div>`;
             }
 
+            const pairInfo = PAIR_IDEAS[exercise.id];
+            let pairPillHtml = '';
+            let pairHintHtml = '';
+            if (pairInfo) {
+                if (pairInfo.type === "pill") {
+                    pairPillHtml = `<div class="alt-cue-pill">${pairInfo.text}</div>`;
+                } else {
+                    pairHintHtml = `<div class="pair-hint-line">${pairInfo.text}</div>`;
+                }
+            }
+
             let warmupRampHtml = '';
             if (WARMUP_RAMP_EXERCISES.includes(exercise.id)) {
                 let rampTargetWeight = getLastTopWeight(workingPrev);
@@ -2046,9 +2072,11 @@
 
                 ${prescriptionPillHtml}
                 ${altCueHtml}
+                ${pairPillHtml}
 
                 <div class="sets-block-container">
                     ${warmupRampHtml}
+                    ${pairHintHtml}
                     <div class="sets-block">
                         ${setsHtml}
                     </div>
