@@ -755,29 +755,28 @@
         }
 
         .timer-top-row {
-            display: flex; justify-content: space-between; align-items: center; gap: 6px;
+            display: flex; justify-content: space-between; align-items: center;
         }
         .timer-info-group {
-            display: flex; align-items: baseline; gap: 8px; min-width: 0;
+            display: flex; align-items: baseline; gap: 8px;
         }
         .timer-digits {
-            font-size: 1.45rem; font-weight: 300; color: #ffffff; font-family: monospace; line-height: 1;
+            font-size: 1.6rem; font-weight: 300; color: #ffffff; font-family: monospace; line-height: 1;
         }
         .timer-digits.completed {
             font-weight: 700;
         }
         .timer-label {
-            font-size: 0.62rem; color: #888; text-transform: uppercase; font-weight: 600; letter-spacing: 0.04em;
-            white-space: nowrap;
+            font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em;
         }
 
         .timer-action-buttons {
-            display: flex; gap: 5px; align-items: center; flex-shrink: 0;
+            display: flex; gap: 6px; align-items: center;
         }
         .timer-utility-btn {
             background: #202020; border: 1px solid #3a3a3a; color: #ffffff;
-            font-size: 0.7rem; font-weight: 600; padding: 6px 9px; border-radius: 6px;
-            cursor: pointer; white-space: nowrap;
+            font-size: 0.75rem; font-weight: 600; padding: 6px 12px; border-radius: 6px;
+            cursor: pointer;
         }
         .timer-utility-btn:active { background: #333; }
 
@@ -825,7 +824,6 @@
             <span id="timer-status" class="timer-label">Rest Timer</span>
         </div>
         <div class="timer-action-buttons">
-            <button class="timer-utility-btn" onclick="triggerIOSShortcutTimer()" title="Run Apple Shortcut RestTimer">📱 iOS</button>
             <button class="timer-utility-btn" onclick="addRestSeconds(30)">+30s</button>
             <button class="timer-utility-btn" onclick="stopRestTimer()">✕</button>
         </div>
@@ -1063,9 +1061,9 @@
     let showAllActivity = false;
     let editingLogId = null;
 
-    // --- TIMESTAMP-BASED REST TIMER (SURVIVES APP SWITCH / LOCK SCREEN) ---
+    // --- TIMESTAMP-BASED REST TIMER (SURVIVES APP SWITCH / INSTAGRAM / LOCK SCREEN) ---
     let restTimerInterval = null;
-    let restEndTime = parseInt(localStorage.getItem('rest_end_time')) || 0;
+    let restEndTime = parseInt(localStorage.getItem('rest_end_time'), 10) || 0;
     let restAlertFired = localStorage.getItem('rest_alert_fired') === 'true';
     let sharedAudioCtx = null;
 
@@ -1075,8 +1073,8 @@
         if (!sharedAudioCtx) {
             sharedAudioCtx = new AudioCtx();
         }
-        if (sharedAudioCtx.state === 'suspended') {
-            sharedAudioCtx.resume();
+        if (sharedAudioCtx.state !== 'running') {
+            try { sharedAudioCtx.resume(); } catch(e) {}
         }
         try {
             const osc = sharedAudioCtx.createOscillator();
@@ -1214,16 +1212,7 @@
         syncRestTimerUI();
     }
 
-    function triggerIOSShortcutTimer() {
-        let secs = 120;
-        if (restEndTime > Date.now()) {
-            secs = Math.max(1, Math.ceil((restEndTime - Date.now()) / 1000));
-        } else {
-            startRestTimer(secs);
-        }
-        window.location.href = `shortcuts://run-shortcut?name=RestTimer&input=text&text=${encodeURIComponent(String(secs))}`;
-    }
-
+    // Immediately recalculate against Date.now() when coming back from Instagram or unlocking
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) syncRestTimerUI();
     });
@@ -3702,6 +3691,7 @@
         }
     }
 
+    syncRestTimerUI();
     window.onload = () => {
         syncRestTimerUI();
         renderTabContent();
