@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en" style="background-color: #0a0a0a; color-scheme: dark;">
 <head>
@@ -755,28 +754,29 @@
         }
 
         .timer-top-row {
-            display: flex; justify-content: space-between; align-items: center;
+            display: flex; justify-content: space-between; align-items: center; gap: 6px;
         }
         .timer-info-group {
-            display: flex; align-items: baseline; gap: 8px;
+            display: flex; align-items: baseline; gap: 8px; min-width: 0;
         }
         .timer-digits {
-            font-size: 1.6rem; font-weight: 300; color: #ffffff; font-family: monospace; line-height: 1;
+            font-size: 1.45rem; font-weight: 300; color: #ffffff; font-family: monospace; line-height: 1;
         }
         .timer-digits.completed {
             font-weight: 700;
         }
         .timer-label {
-            font-size: 0.65rem; color: #888; text-transform: uppercase; font-weight: 600; letter-spacing: 0.05em;
+            font-size: 0.62rem; color: #888; text-transform: uppercase; font-weight: 600; letter-spacing: 0.04em;
+            white-space: nowrap;
         }
 
         .timer-action-buttons {
-            display: flex; gap: 6px; align-items: center;
+            display: flex; gap: 5px; align-items: center; flex-shrink: 0;
         }
         .timer-utility-btn {
             background: #202020; border: 1px solid #3a3a3a; color: #ffffff;
-            font-size: 0.75rem; font-weight: 600; padding: 6px 12px; border-radius: 6px;
-            cursor: pointer;
+            font-size: 0.7rem; font-weight: 600; padding: 6px 9px; border-radius: 6px;
+            cursor: pointer; white-space: nowrap;
         }
         .timer-utility-btn:active { background: #333; }
 
@@ -824,6 +824,7 @@
             <span id="timer-status" class="timer-label">Rest Timer</span>
         </div>
         <div class="timer-action-buttons">
+            <button class="timer-utility-btn" onclick="triggerIOSShortcutTimer()" title="Run Apple Shortcut RestTimer">📱 iOS</button>
             <button class="timer-utility-btn" onclick="addRestSeconds(30)">+30s</button>
             <button class="timer-utility-btn" onclick="stopRestTimer()">✕</button>
         </div>
@@ -861,11 +862,10 @@
     const dietDbRef = database.ref('workout_tracker/diet_logs');
     const dietTargetDbRef = database.ref('workout_tracker/diet_target');
 
-    // Home Gym Equipment Constants (for Progression, Deload & Warm-Up Ramp)
     const BARBELL_BASE_KG = 20;
     const PLATES_PER_SIDE = [25, 15, 10, 5, 2.5, 1.75, 0.5];
     const KETTLEBELLS_KG = [6, 12, 20];
-    const IDEAL_BULK_RATE_KG_WK = 0.30; // Lean muscle gain target (~0.25–0.35 kg/wk)
+    const IDEAL_BULK_RATE_KG_WK = 0.30;
 
     const BARBELL_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay", "shrugs"];
     const WARMUP_RAMP_EXERCISES = ["squat", "rdl", "incline_bench", "ohp", "pendlay"];
@@ -895,7 +895,6 @@
         brisk_walk:       { min: 20, max: 30 }
     };
 
-    // Ab Pairing Ideas (Zero-Overlap Supersets)
     const PAIR_IDEAS = {
         boxer_core:     { type: "pill", text: "🔗 Pair Idea: Alternate sets with Lateral Raises or Tricep Ext (3×3 match · saves ~4 min)" },
         hanging_raises: { type: "pill", text: "🔗 Pair Idea: Alternate sets with Rear-Delt Fly or Shrugs · log real reps (e.g. 10, 8, 7)" },
@@ -905,7 +904,6 @@
         shrugs:         { type: "hint", text: "🔗 Tip: Superset between sets with Hanging Raises below (or after if grip tired)" }
     };
 
-    // 20-Week Milestone Targets
     const ROADMAP_MILESTONES = [
         { id: "squat", name: "Barbell Back Squat", target: 85, unit: "kg", tier: "fast", tierLabel: "FAST", repNote: "6–8 reps" },
         { id: "rdl", name: "Barbell RDL (straps ~80k+)", target: 115, unit: "kg", tier: "fast", tierLabel: "FAST", repNote: "8–10 reps" },
@@ -941,7 +939,6 @@
         ]
     };
 
-    // 5-Point Daily Tech-Neck Protocol Schema (integrated inline at bottom of sessions)
     const NECK_PROTOCOL = [
         { id: "suboccipital", name: "Suboccipital Release (30–60s)", cue: "Thumb or lacrosse ball pressure into soft hollows right under base of skull; breathe deeply into the release." },
         { id: "band_tuck", name: "Standing Banded Chin Tucks (2 × 12–15)", cue: "Light band at eye level behind skull ridge; glide head horizontally straight back into double-chin; strict 2-sec hold." },
@@ -957,7 +954,6 @@
         REC:  ["suboccipital", "band_tuck", "facepull_tuck", "underhand_pullapart"]
     };
 
-    // Daily Eating Preset Foods
     const DIET_FOODS = [
         {
             id: "overnight_oats",
@@ -1066,9 +1062,171 @@
     let showAllActivity = false;
     let editingLogId = null;
 
+    // --- TIMESTAMP-BASED REST TIMER (SURVIVES APP SWITCH / LOCK SCREEN) ---
     let restTimerInterval = null;
-    let restSecondsRemaining = 0;
+    let restEndTime = parseInt(localStorage.getItem('rest_end_time')) || 0;
+    let restAlertFired = localStorage.getItem('rest_alert_fired') === 'true';
     let sharedAudioCtx = null;
+
+    function unlockIOSAudio() {
+        if (!sharedAudioCtx) {
+            sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+            sharedAudioCtx.resume();
+        }
+        try {
+            const osc = sharedAudioCtx.createOscillator();
+            const gain = sharedAudioCtx.createGain();
+            gain.gain.value = 0.0001;
+            osc.connect(gain);
+            gain.connect(sharedAudioCtx.destination);
+            osc.start();
+            osc.stop(sharedAudioCtx.currentTime + 0.05);
+        } catch(e) {}
+    }
+
+    document.addEventListener('touchstart', unlockIOSAudio, { once: true });
+    document.addEventListener('click', unlockIOSAudio, { once: true });
+
+    function playAlertTone(freq = 880, duration = 0.25) {
+        unlockIOSAudio();
+        if (!sharedAudioCtx) return;
+
+        try {
+            const osc = sharedAudioCtx.createOscillator();
+            const gain = sharedAudioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime);
+            gain.gain.setValueAtTime(0.35, sharedAudioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(sharedAudioCtx.destination);
+            osc.start();
+            osc.stop(sharedAudioCtx.currentTime + duration);
+        } catch(e) {}
+    }
+
+    function triggerRestFinishedAlert() {
+        playAlertTone(880, 0.25);
+        setTimeout(() => playAlertTone(880, 0.25), 280);
+        setTimeout(() => playAlertTone(1174, 0.45), 560);
+
+        if (navigator.vibrate) {
+            navigator.vibrate([250, 100, 250, 100, 400]);
+        }
+
+        const dock = document.getElementById('rest-dock');
+        if (dock) dock.classList.add('alert-active');
+    }
+
+    function formatTime(totalSeconds) {
+        const m = Math.floor(totalSeconds / 60);
+        const s = totalSeconds % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function syncRestTimerUI() {
+        const display = document.getElementById('timer-display');
+        const status = document.getElementById('timer-status');
+        const dock = document.getElementById('rest-dock');
+        if (!display || !status) return;
+
+        if (!restEndTime || restEndTime <= 0) {
+            clearInterval(restTimerInterval);
+            restTimerInterval = null;
+            if (dock) dock.classList.remove('alert-active');
+            display.classList.remove('completed');
+            display.textContent = "00:00";
+            status.textContent = "Rest Timer";
+            document.title = "LPP Power & Hypertrophy Tracker";
+            return;
+        }
+
+        const remaining = Math.ceil((restEndTime - Date.now()) / 1000);
+
+        if (remaining <= 0) {
+            clearInterval(restTimerInterval);
+            restTimerInterval = null;
+            display.textContent = "READY!";
+            display.classList.add('completed');
+            status.textContent = "Start Set";
+            if (dock) dock.classList.add('alert-active');
+            document.title = "READY! · LPP Tracker";
+
+            if (!restAlertFired) {
+                restAlertFired = true;
+                localStorage.setItem('rest_alert_fired', 'true');
+                triggerRestFinishedAlert();
+            }
+        } else {
+            if (dock) dock.classList.remove('alert-active');
+            display.classList.remove('completed');
+            status.textContent = "Resting";
+            const formatted = formatTime(remaining);
+            display.textContent = formatted;
+            document.title = `${formatted} · Rest`;
+
+            if (!restTimerInterval) {
+                restTimerInterval = setInterval(syncRestTimerUI, 250);
+            }
+        }
+    }
+
+    function startRestTimer(seconds) {
+        unlockIOSAudio();
+        clearInterval(restTimerInterval);
+        restTimerInterval = null;
+        restEndTime = Date.now() + (seconds * 1000);
+        restAlertFired = false;
+        localStorage.setItem('rest_end_time', String(restEndTime));
+        localStorage.setItem('rest_alert_fired', 'false');
+
+        playAlertTone(440, 0.08);
+        syncRestTimerUI();
+    }
+
+    function addRestSeconds(seconds) {
+        unlockIOSAudio();
+        const now = Date.now();
+        if (restEndTime > now) {
+            restEndTime += (seconds * 1000);
+        } else {
+            restEndTime = now + (seconds * 1000);
+        }
+        restAlertFired = false;
+        localStorage.setItem('rest_end_time', String(restEndTime));
+        localStorage.setItem('rest_alert_fired', 'false');
+
+        syncRestTimerUI();
+    }
+
+    function stopRestTimer() {
+        clearInterval(restTimerInterval);
+        restTimerInterval = null;
+        restEndTime = 0;
+        restAlertFired = false;
+        localStorage.removeItem('rest_end_time');
+        localStorage.setItem('rest_alert_fired', 'false');
+        syncRestTimerUI();
+    }
+
+    function triggerIOSShortcutTimer() {
+        let secs = 120;
+        if (restEndTime > Date.now()) {
+            secs = Math.max(1, Math.ceil((restEndTime - Date.now()) / 1000));
+        } else {
+            startRestTimer(secs);
+        }
+        window.location.href = `shortcuts://run-shortcut?name=RestTimer&input=text&text=${encodeURIComponent(String(secs))}`;
+    }
+
+    // Resync immediately whenever returning from Instagram or unlocking phone
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) syncRestTimerUI();
+    });
+    window.addEventListener('focus', syncRestTimerUI);
+    window.addEventListener('pageshow', syncRestTimerUI);
 
     // --- DELOAD DETECTION HELPER ---
     function isDeloadLog(log) {
@@ -1194,7 +1352,6 @@
         return Math.round(rawBack * 2) / 2;
     }
 
-    // --- RECOMMENDED PROGRESSION TARGET (IGNORES DELOAD LOGS + REP-OVERSHOOT SCALING) ---
     function getNextTargetPrescription(exercise, workingHistory, workingPrev, latestAny) {
         const wasLastDeload = latestAny && isDeloadLog(latestAny);
         const refTag = (wasLastDeload && workingPrev && workingPrev.date)
@@ -1308,7 +1465,6 @@
             return { weight: null, backWeight: null, label: `20–30 min easy pace` };
         }
 
-        // Barbell Compounds (with rep-overshoot jump scaling)
         if (BARBELL_EXERCISES.includes(exercise.id)) {
             if (r1 >= range.max) {
                 const baseJump = range.minJump || 1.0;
@@ -1484,136 +1640,6 @@
             hintEl.style.display = "block";
             hintEl.textContent = `⚡ Back-off: ${backWeight}kg (-10%)`;
         }
-    }
-
-    function unlockIOSAudio() {
-        if (!sharedAudioCtx) {
-            sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (sharedAudioCtx.state === 'suspended') {
-            sharedAudioCtx.resume();
-        }
-        try {
-            const osc = sharedAudioCtx.createOscillator();
-            const gain = sharedAudioCtx.createGain();
-            gain.gain.value = 0.0001;
-            osc.connect(gain);
-            gain.connect(sharedAudioCtx.destination);
-            osc.start();
-            osc.stop(sharedAudioCtx.currentTime + 0.05);
-        } catch(e) {}
-    }
-
-    document.addEventListener('touchstart', unlockIOSAudio, { once: true });
-    document.addEventListener('click', unlockIOSAudio, { once: true });
-
-    function playAlertTone(freq = 880, duration = 0.25) {
-        unlockIOSAudio();
-        if (!sharedAudioCtx) return;
-
-        try {
-            const osc = sharedAudioCtx.createOscillator();
-            const gain = sharedAudioCtx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime);
-            gain.gain.setValueAtTime(0.35, sharedAudioCtx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + duration);
-            osc.connect(gain);
-            gain.connect(sharedAudioCtx.destination);
-            osc.start();
-            osc.stop(sharedAudioCtx.currentTime + duration);
-        } catch(e) {}
-    }
-
-    function triggerRestFinishedAlert() {
-        playAlertTone(880, 0.25);
-        setTimeout(() => playAlertTone(880, 0.25), 280);
-        setTimeout(() => playAlertTone(1174, 0.45), 560);
-
-        if (navigator.vibrate) {
-            navigator.vibrate([250, 100, 250, 100, 400]);
-        }
-
-        const dock = document.getElementById('rest-dock');
-        if (dock) dock.classList.add('alert-active');
-    }
-
-    function formatTime(totalSeconds) {
-        const m = Math.floor(totalSeconds / 60);
-        const s = totalSeconds % 60;
-        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    function startRestTimer(seconds) {
-        unlockIOSAudio();
-        clearInterval(restTimerInterval);
-        restSecondsRemaining = seconds;
-
-        const display = document.getElementById('timer-display');
-        const status = document.getElementById('timer-status');
-        const dock = document.getElementById('rest-dock');
-
-        if (dock) dock.classList.remove('alert-active');
-        display.classList.remove('completed');
-        status.textContent = "Resting";
-        display.textContent = formatTime(restSecondsRemaining);
-
-        playAlertTone(440, 0.08);
-
-        restTimerInterval = setInterval(() => {
-            restSecondsRemaining--;
-            if (restSecondsRemaining <= 0) {
-                clearInterval(restTimerInterval);
-                display.textContent = "READY!";
-                display.classList.add('completed');
-                status.textContent = "Start Set";
-                triggerRestFinishedAlert();
-            } else {
-                display.textContent = formatTime(restSecondsRemaining);
-            }
-        }, 1000);
-    }
-
-    function addRestSeconds(seconds) {
-        unlockIOSAudio();
-        restSecondsRemaining += seconds;
-        const display = document.getElementById('timer-display');
-        const status = document.getElementById('timer-status');
-        const dock = document.getElementById('rest-dock');
-
-        if (dock) dock.classList.remove('alert-active');
-        display.classList.remove('completed');
-        display.textContent = formatTime(restSecondsRemaining);
-
-        if (!restTimerInterval && restSecondsRemaining > 0) {
-            status.textContent = "Resting";
-            restTimerInterval = setInterval(() => {
-                restSecondsRemaining--;
-                if (restSecondsRemaining <= 0) {
-                    clearInterval(restTimerInterval);
-                    display.textContent = "READY!";
-                    display.classList.add('completed');
-                    status.textContent = "Start Set";
-                    triggerRestFinishedAlert();
-                } else {
-                    display.textContent = formatTime(restSecondsRemaining);
-                }
-            }, 1000);
-        }
-    }
-
-    function stopRestTimer() {
-        clearInterval(restTimerInterval);
-        restTimerInterval = null;
-        restSecondsRemaining = 0;
-        const display = document.getElementById('timer-display');
-        const status = document.getElementById('timer-status');
-        const dock = document.getElementById('rest-dock');
-
-        if (dock) dock.classList.remove('alert-active');
-        display.classList.remove('completed');
-        display.textContent = "00:00";
-        status.textContent = "Rest Timer";
     }
 
     // --- FIREBASE LISTENERS ---
@@ -2267,1404 +2293,4 @@
                 <div class="volume-row">
                     <div class="volume-label-row">
                         <span class="volume-muscle">${m.name}<span class="tier-badge ${m.tier}">${m.tierLabel}</span></span>
-                        <span class="volume-nums">${currentDisplay} <span class="volume-direct-tag">(${pct}%)</span></span>
-                    </div>
-                    <div class="volume-track">
-                        <div class="volume-fill ${isDone ? 'done' : (pct < 35 ? 'low' : '')}" style="width:${pct}%;"></div>
-                    </div>
-                </div>
-            `;
-        });
-
-        let checkpointTableHtml = "";
-        if (planTableDay === "LEGS") {
-            checkpointTableHtml = `
-                <table class="plan-table">
-                    <thead><tr><th>Checkpoint</th><th>Squat 🚀</th><th>RDL 🚀</th><th>Lunges 🔄</th><th>Calves</th></tr></thead>
-                    <tbody>
-                        <tr><td>Wk 4 (Early Jan)</td><td>48.5k×6</td><td>83.5k×8</td><td>28.5k×8</td><td>58.5k×14</td></tr>
-                        <tr class="deload-row"><td>Wk 6 (Deload)</td><td>34.5k×6</td><td>58.5k×8</td><td>12k KB×6</td><td>40k×12</td></tr>
-                        <tr><td>Wk 8 (Feb)</td><td>55k×7</td><td>90k×8</td><td>33.5k×8</td><td>65k×15</td></tr>
-                        <tr class="deload-row"><td>Wk 12 (Deload)</td><td>45k×6</td><td>66k×8</td><td>12k KB×6</td><td>48.5k×12</td></tr>
-                        <tr><td>Wk 16 (Mar)</td><td>75k×8</td><td>105k×9</td><td>45k×8</td><td>80k×14</td></tr>
-                        <tr class="deload-row"><td>Wk 18 (Deload)</td><td>53.5k×6</td><td>73.5k×8</td><td>12k KB×6</td><td>55k×12</td></tr>
-                        <tr><td><strong>Wk 20 (Apr)</strong></td><td><strong>85k×6–8</strong></td><td><strong>115k×8–10</strong></td><td><strong>50k×8–10</strong></td><td><strong>85k×15</strong></td></tr>
-                    </tbody>
-                </table>
-            `;
-        } else if (planTableDay === "PUSH") {
-            checkpointTableHtml = `
-                <table class="plan-table">
-                    <thead><tr><th>Checkpoint</th><th>Incline</th><th>OHP 🐢</th><th>Laterals 🐢</th><th>Triceps</th></tr></thead>
-                    <tbody>
-                        <tr><td>Wk 4 (Early Jan)</td><td>41k×8</td><td>28.5k×7</td><td>5k×13</td><td>16.5k×10</td></tr>
-                        <tr class="deload-row"><td>Wk 6 (Deload)</td><td>28.5k×7</td><td>20k×6</td><td>3.5k×10</td><td>12k×8</td></tr>
-                        <tr><td>Wk 8 (Feb)</td><td>45k×7</td><td>30k×7</td><td>5k×15 (3s)</td><td>18k×10</td></tr>
-                        <tr class="deload-row"><td>Wk 12 (Deload)</td><td>34.5k×7</td><td>21k×6</td><td>4k×10</td><td>13.5k×8</td></tr>
-                        <tr><td>Wk 16 (Mar)</td><td>55k×7</td><td>35k×7</td><td>7.5k×12</td><td>22k×10</td></tr>
-                        <tr class="deload-row"><td>Wk 18 (Deload)</td><td>38.5k×7</td><td>24.5k×6</td><td>5k×10</td><td>15k×8</td></tr>
-                        <tr><td><strong>Wk 20 (Apr)</strong></td><td><strong>60k×6–8</strong></td><td><strong>37.5k×6–8</strong></td><td><strong>8k×14–15</strong></td><td><strong>25k×10–12</strong></td></tr>
-                    </tbody>
-                </table>
-            `;
-        } else {
-            checkpointTableHtml = `
-                <table class="plan-table">
-                    <thead><tr><th>Checkpoint</th><th>Pull-ups</th><th>Pendlay</th><th>Shrugs 🚀</th><th>Std Curls 🐢</th></tr></thead>
-                    <tbody>
-                        <tr><td>Wk 4 (Early Jan)</td><td>8, 7 BW</td><td>46k×7</td><td>70k×12</td><td>23.5k×11</td></tr>
-                        <tr class="deload-row"><td>Wk 6 (Deload)</td><td>5, 4 (band)</td><td>31k×8</td><td>48.5k×10</td><td>16k×10</td></tr>
-                        <tr><td>Wk 8 (Feb)</td><td>10, 7 BW</td><td>50k×7</td><td>75k×12</td><td>25k×10</td></tr>
-                        <tr class="deload-row"><td>Wk 12 (Deload)</td><td>6, 5 BW</td><td>36k×8</td><td>55k×10</td><td>18k×10</td></tr>
-                        <tr><td>Wk 16 (Mar)</td><td>+2.5k×8</td><td>60k×7</td><td>90k×13</td><td>28.5k×11</td></tr>
-                        <tr class="deload-row"><td>Wk 18 (Deload)</td><td>BW×6</td><td>41k×8</td><td>63.5k×10</td><td>20k×10</td></tr>
-                        <tr><td><strong>Wk 20 (Apr)</strong></td><td><strong>+5k×7–8</strong></td><td><strong>65k×6–8</strong></td><td><strong>100k×12–15</strong></td><td><strong>30k×10–12</strong></td></tr>
-                    </tbody>
-                </table>
-            `;
-        }
-
-        container.innerHTML = `
-            <div class="section-header">
-                <div class="section-title">20-WEEK PLAN</div>
-                <span style="font-size:0.75rem; font-family:monospace; color:#aaa;">Week ${currentWeek} · Day ${daysElapsed}</span>
-            </div>
-
-            <div class="dash-metric-grid">
-                <div class="dash-metric-card">
-                    <div class="metric-label">Current Timeline</div>
-                    <div class="metric-value">Wk ${currentWeek}<span style="font-size:1rem; color:#888;"> / 20</span></div>
-                    <div class="metric-sub">${currentWeek <= 12 ? 'Phase 1: Lean Bulk' : (currentWeek <= 17 ? 'Phase 2: Mini-Cut' : 'Phase 3: Peak Rebound')}</div>
-                </div>
-                <div class="dash-metric-card">
-                    <div class="metric-label">Since Last Deload</div>
-                    <div class="metric-value" style="${deloadDue ? 'color:#fde047;' : ''}">${sessionsSinceDeload}<span style="font-size:1rem; color:#888;"> / 18</span></div>
-                    <div class="metric-sub">${deloadDue ? 'Deload cycle due soon!' : (lastDeloadDate ? `Last: ${lastDeloadDate.slice(5)} (~6 cycles)` : 'Lifting sessions')}</div>
-                </div>
-            </div>
-
-            <div class="volume-card">
-                <div class="volume-row">
-                    <div class="volume-label-row">
-                        <span class="volume-muscle">Phase 1 Bulk Checkpoint</span>
-                        <span class="volume-nums">${currBw > 0 ? currBw + ' kg' : '--'} / ${bwTarget} kg <span class="volume-direct-tag">(+0.25–0.35k/wk)</span></span>
-                    </div>
-                    <div class="volume-track">
-                        <div class="volume-fill ${currBw >= bwTarget ? 'done' : ''}" style="width:${bwPct}%;"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="volume-card">
-                <div class="card-top">
-                    <span class="exercise-name" style="font-size:0.85rem;">Live 20-Week Milestones</span>
-                    <span class="exercise-target">★ = Physique Changers</span>
-                </div>
-                ${milestonesHtml}
-            </div>
-
-            <div class="card">
-                <div class="card-top">
-                    <span class="exercise-name" style="font-size:0.85rem;">Phases & Rules</span>
-                    <span class="exercise-target">Nov → Apr</span>
-                </div>
-                <div class="phase-list">
-                    <div class="phase-row ${currentWeek <= 12 ? 'active-phase' : ''}">
-                        <div class="phase-title"><span>Phase 1: Lean Bulk</span><span style="color:#888; font-family:monospace;">Wks 1–12</span></div>
-                        <div class="phase-desc">Gain +0.25–0.35 kg/wk up to ~80.5–81 kg (~2,650 kcal, 170P / 335C / 70F). Push strength PRs.</div>
-                    </div>
-                    <div class="phase-row ${currentWeek >= 13 && currentWeek <= 17 ? 'active-phase' : ''}">
-                        <div class="phase-title"><span>Phase 2: 5-Wk Mini-Cut</span><span style="color:#888; font-family:monospace;">Wks 13–17</span></div>
-                        <div class="phase-desc">Drop ~500 kcal/day to ~78–78.5 kg to reveal sharp boxer abs while holding heavy weights steady.</div>
-                    </div>
-                    <div class="phase-row ${currentWeek >= 18 ? 'active-phase' : ''}">
-                        <div class="phase-title"><span>Phase 3: Peak Rebound</span><span style="color:#888; font-family:monospace;">Wks 18–20</span></div>
-                        <div class="phase-desc">Deload Wk 18, raise food slightly to maintenance, and lock in 20-week PRs lean & athletic.</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="warmup-card">
-                <div class="warmup-header">
-                    <span class="warmup-title">📋 20-Week Checkpoint Table</span>
-                    <button class="warmup-toggle-btn" onclick="toggleFullPlanTable()">${showFullPlanTable ? 'Hide' : 'Show Table'}</button>
-                </div>
-                ${showFullPlanTable ? `
-                    <div class="day-toggle-bar" style="grid-template-columns: repeat(3, 1fr); margin-bottom:4px; margin-top:4px;">
-                        <button class="day-toggle-btn ${planTableDay === 'LEGS' ? 'active' : ''}" onclick="selectPlanTableDay('LEGS')">LEGS</button>
-                        <button class="day-toggle-btn ${planTableDay === 'PUSH' ? 'active' : ''}" onclick="selectPlanTableDay('PUSH')">PUSH</button>
-                        <button class="day-toggle-btn ${planTableDay === 'PULL' ? 'active' : ''}" onclick="selectPlanTableDay('PULL')">PULL</button>
-                    </div>
-                    <div class="plan-table-wrap">
-                        ${checkpointTableHtml}
-                    </div>
-                ` : ''}
-            </div>
-        `;
-    }
-
-    // --- DAILY DIET TRACKER TAB ---
-    function round1(val) {
-        return Math.round(val * 10) / 10;
-    }
-
-    function getDietEntriesForDate(dateStr) {
-        const dayObj = dietLogs[dateStr];
-        if (!dayObj || !dayObj.entries) return [];
-        return Object.values(dayObj.entries).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-    }
-
-    function calculateDayTotals(entries) {
-        return entries.reduce((acc, item) => {
-            const mult = parseFloat(item.servings) || 1;
-            acc.calories += (parseFloat(item.calories) || 0) * mult;
-            acc.protein += (parseFloat(item.protein) || 0) * mult;
-            acc.carbs += (parseFloat(item.carbs) || 0) * mult;
-            acc.fat += (parseFloat(item.fat) || 0) * mult;
-            return acc;
-        }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
-    }
-
-    function buildMacroCell(label, current, target) {
-        const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
-        const diff = round1(target - current);
-        const isMet = target > 0 && current >= target;
-        const remText = target > 0
-            ? (diff > 0 ? `${diff}g left` : (diff === 0 ? 'Goal ✓' : `+${Math.abs(diff)}g over`))
-            : 'no goal';
-        const remColor = diff < 0 ? '#fef08a' : (isMet ? '#86efac' : '#999');
-
-        return `
-            <div class="diet-macro-cell">
-                <span class="diet-macro-label">${label}</span>
-                <span class="diet-macro-val">${current}g</span>
-                <span class="diet-macro-sub">/ ${target}g</span>
-                <span class="diet-macro-rem" style="color:${remColor};">${remText}</span>
-                <div class="diet-macro-bar"><div class="diet-macro-bar-fill ${isMet ? 'met' : ''}" style="width:${pct}%;"></div></div>
-            </div>
-        `;
-    }
-
-    function toggleOatsRecipe() {
-        showOatsRecipe = !showOatsRecipe;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function renderDietTab(container) {
-        const entries = getDietEntriesForDate(selectedDietDate);
-        const totals = calculateDayTotals(entries);
-        const totalCal = Math.round(totals.calories);
-        const totalP = round1(totals.protein);
-        const totalC = round1(totals.carbs);
-        const totalF = round1(totals.fat);
-
-        const targetCal = parseInt(dietTarget.calories) || 2650;
-        const targetP = parseInt(dietTarget.protein) || 170;
-        const targetC = parseInt(dietTarget.carbs) || 335;
-        const targetF = parseInt(dietTarget.fat) || 70;
-
-        const calPercent = Math.min(100, Math.round((totalCal / targetCal) * 100));
-        const diffCal = targetCal - totalCal;
-        const statusText = diffCal >= 0 ? `${diffCal} kcal left` : `+${Math.abs(diffCal)} kcal over`;
-        const isGoalMet = totalCal >= targetCal;
-
-        let loggedHtml = "";
-        if (entries.length === 0) {
-            loggedHtml = `<div style="color:#555; font-size:0.75rem; padding:4px 0;">No foods logged for ${selectedDietDate}. Tap a food below to add.</div>`;
-        } else {
-            entries.forEach(item => {
-                const mult = parseFloat(item.servings) || 1;
-                const cals = Math.round(item.calories * mult);
-                const p = round1(item.protein * mult);
-                const c = round1(item.carbs * mult);
-                const f = round1(item.fat * mult);
-
-                loggedHtml += `
-                    <div class="diet-log-item">
-                        <div class="diet-food-info">
-                            <span class="diet-food-name">${escapeHtml(item.name)}</span>
-                            <span class="diet-food-macros">${cals} kcal · ${p}P · ${c}C · ${f}F</span>
-                        </div>
-                        <div class="diet-qty-controls">
-                            <button class="diet-qty-btn" onclick="adjustDietServing('${selectedDietDate}', '${item.id}', -0.5)">−</button>
-                            <span class="diet-qty-label">${mult}×</span>
-                            <button class="diet-qty-btn" onclick="adjustDietServing('${selectedDietDate}', '${item.id}', 0.5)">+</button>
-                            <button class="delete-btn" onclick="deleteDietEntry('${selectedDietDate}', '${item.id}')" style="margin-left:2px;">✕</button>
-                        </div>
-                    </div>
-                `;
-            });
-        }
-
-        const oatsFood = DIET_FOODS.find(f => f.id === "overnight_oats");
-        let oatsRecipeRowsHtml = "";
-        if (oatsFood && oatsFood.recipe) {
-            oatsFood.recipe.forEach(r => {
-                oatsRecipeRowsHtml += `
-                    <div class="diet-recipe-row">
-                        <span style="color:#eee; font-weight:500;">${r.item}</span>
-                        <span style="color:#888; font-family:monospace; font-size:0.65rem;">${r.macros}</span>
-                    </div>
-                `;
-            });
-            oatsRecipeRowsHtml += `
-                <div class="diet-recipe-row" style="padding-top:4px; border-top:1px solid #262626; border-bottom:none;">
-                    <strong style="color:#fff;">Total (1 bowl)</strong>
-                    <strong style="color:#fff; font-family:monospace; font-size:0.68rem;">516 kcal · 35P · 53C · 18.9F</strong>
-                </div>
-            `;
-        }
-
-        const query = dietSearchQuery.trim().toLowerCase();
-        const filteredFoods = DIET_FOODS.filter(f => !query || f.name.toLowerCase().includes(query));
-        const mult = dietServingMultiplier > 0 ? dietServingMultiplier : 1;
-
-        let presetHtml = "";
-        if (filteredFoods.length === 0) {
-            presetHtml = `<div style="color:#555; font-size:0.75rem; padding:6px 0;">No matching foods found.</div>`;
-        } else {
-            filteredFoods.forEach(food => {
-                const pCal = Math.round(food.calories * mult);
-                const pPro = round1(food.protein * mult);
-                const pCarb = round1(food.carbs * mult);
-                const pFat = round1(food.fat * mult);
-                const multLabel = mult === 1 ? "" : ` (${mult}×)`;
-                const recipeBtnHtml = food.recipe
-                    ? `<button class="diet-recipe-btn" onclick="toggleOatsRecipe()">${showOatsRecipe ? 'Hide Recipe' : 'Recipe'}</button>`
-                    : '';
-
-                presetHtml += `
-                    <div class="diet-food-row">
-                        <div class="diet-food-info">
-                            <span class="diet-food-name">${food.name}</span>
-                            <span class="diet-food-macros">${pCal} kcal · ${pPro}P · ${pCarb}C · ${pFat}F${multLabel}</span>
-                        </div>
-                        <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
-                            ${recipeBtnHtml}
-                            <button class="diet-add-btn" onclick="addPresetFood('${food.id}')">+ Add</button>
-                        </div>
-                    </div>
-                `;
-            });
-        }
-
-        const recentDates = Object.keys(dietLogs)
-            .filter(d => getDietEntriesForDate(d).length > 0)
-            .sort((a, b) => new Date(b) - new Date(a))
-            .slice(0, 7);
-
-        let recentDaysHtml = "";
-        if (recentDates.length === 0) {
-            recentDaysHtml = `<div style="color:#444; font-size:0.75rem;">No daily calorie logs recorded yet.</div>`;
-        } else {
-            recentDates.forEach(d => {
-                const dayEntries = getDietEntriesForDate(d);
-                const dayTot = calculateDayTotals(dayEntries);
-                const dCal = Math.round(dayTot.calories);
-                const dPro = round1(dayTot.protein);
-                const hit = dCal >= targetCal;
-
-                recentDaysHtml += `
-                    <div class="history-item" style="cursor:pointer;" onclick="changeDietDate('${d}')">
-                        <div>
-                            <strong style="font-size:0.8rem;">${d}</strong>
-                            <span style="color:#777; font-size:0.7rem; margin-left:8px;">${dayEntries.length} items</span>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px; font-family:monospace;">
-                            <span style="color:#ccc;">${dCal} kcal · ${dPro}g P</span>
-                            <span style="font-size:0.65rem; color:${hit ? '#fff' : '#666'};">${hit ? '✓' : `${Math.round((dCal/targetCal)*100)}%`}</span>
-                        </div>
-                    </div>
-                `;
-            });
-        }
-
-        const presetsMult = [0.5, 1, 1.5, 2, 3];
-        const multButtonsHtml = presetsMult.map(m =>
-            `<button class="diet-mult-btn ${dietServingMultiplier === m ? 'active' : ''}" onclick="setDietMultiplier(${m})">${m}×</button>`
-        ).join('');
-
-        container.innerHTML = `
-            <div class="section-header">
-                <div class="section-title">DAILY DIET</div>
-                <input type="date" id="diet-date-select" class="session-date-picker" value="${selectedDietDate}" onchange="changeDietDate(this.value)">
-            </div>
-
-            <div class="card">
-                <div class="card-top" style="align-items:center;">
-                    <div>
-                        <div class="metric-label">Daily Calories</div>
-                        <div style="display:flex; align-items:baseline; gap:6px;">
-                            <span class="metric-value">${totalCal}</span>
-                            <span style="font-size:0.85rem; color:#666; font-family:monospace;">/ ${targetCal} kcal</span>
-                        </div>
-                    </div>
-                    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
-                        <span class="diet-status-pill ${isGoalMet ? 'met' : ''}">${isGoalMet ? 'Goal Met ✓ · ' + statusText : statusText}</span>
-                        <button class="warmup-toggle-btn" onclick="toggleDietGoalEditor()">${showDietGoalEditor ? 'Close Goal' : 'Edit Goal'}</button>
-                    </div>
-                </div>
-
-                <div class="neck-progress-track">
-                    <div class="neck-progress-fill" style="width:${calPercent}%;"></div>
-                </div>
-
-                ${showDietGoalEditor ? `
-                    <div style="background:#0c0c0c; border:1px solid #222; border-radius:6px; padding:10px; display:flex; flex-direction:column; gap:8px;">
-                        <div style="font-size:0.68rem; color:#888; font-weight:600; text-transform:uppercase;">Daily Targets</div>
-                        <div class="diet-goal-grid">
-                            <div class="diet-goal-field">
-                                <label>Calories (kcal)</label>
-                                <input type="number" id="diet-goal-cal" class="num-input" value="${targetCal}">
-                            </div>
-                            <div class="diet-goal-field">
-                                <label>Protein (g)</label>
-                                <input type="number" id="diet-goal-pro" class="num-input" value="${targetP}">
-                            </div>
-                            <div class="diet-goal-field">
-                                <label>Carbs (g)</label>
-                                <input type="number" id="diet-goal-carb" class="num-input" value="${targetC}">
-                            </div>
-                            <div class="diet-goal-field">
-                                <label>Fat (g)</label>
-                                <input type="number" id="diet-goal-fat" class="num-input" value="${targetF}">
-                            </div>
-                        </div>
-                        <button class="save-btn" style="width:100%;" onclick="saveDietGoals()">Save Macro Goals</button>
-                    </div>
-                ` : ''}
-
-                <div class="diet-macro-grid">
-                    ${buildMacroCell('Protein', totalP, targetP)}
-                    ${buildMacroCell('Carbs', totalC, targetC)}
-                    ${buildMacroCell('Fat', totalF, targetF)}
-                </div>
-            </div>
-
-            <div class="card">
-                <div class="card-top">
-                    <span class="exercise-name">Logged Today</span>
-                    <span class="exercise-target">${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}</span>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:6px;">
-                    ${loggedHtml}
-                </div>
-            </div>
-
-            <!-- Collapsible Overnight Oats Recipe Card -->
-            <div class="warmup-card">
-                <div class="warmup-header">
-                    <span class="warmup-title">📖 Overnight Oats Recipe</span>
-                    <button class="warmup-toggle-btn" onclick="toggleOatsRecipe()">${showOatsRecipe ? 'Hide' : 'Show Ingredients'}</button>
-                </div>
-                ${showOatsRecipe ? `
-                    <div class="diet-recipe-table">
-                        ${oatsRecipeRowsHtml}
-                    </div>
-                    <div style="font-size:0.65rem; color:#777; line-height:1.35;">
-                        Mix oats, yoghurt, protein powder, full-cream milk & sugar-free syrup, top with melted/softened Biscoff spread, and chill overnight.
-                    </div>
-                ` : ''}
-            </div>
-
-            <div class="card">
-                <div class="card-top">
-                    <span class="exercise-name">Quick-Add Foods</span>
-                    <button class="warmup-toggle-btn" onclick="toggleCustomFoodForm()">${showCustomFoodForm ? 'Hide Custom' : '+ Custom Food'}</button>
-                </div>
-                <div style="font-size:0.68rem; color:#777; line-height:1.35;">
-                    All values are estimates unless you supplied the exact macros. Serving sizes are listed so you know what each entry represents.
-                </div>
-
-                ${showCustomFoodForm ? `
-                    <div style="background:#0a0a0a; border:1px solid #262626; border-radius:6px; padding:10px; display:flex; flex-direction:column; gap:8px;">
-                        <input type="text" id="custom-food-name" class="notes-input" placeholder="Food name (e.g. Protein shake)">
-                        <div class="diet-custom-grid">
-                            <input type="number" id="custom-food-cal" class="num-input" placeholder="kcal">
-                            <input type="number" step="0.5" id="custom-food-pro" class="num-input" placeholder="Prot g">
-                            <input type="number" step="0.5" id="custom-food-carb" class="num-input" placeholder="Carb g">
-                            <input type="number" step="0.5" id="custom-food-fat" class="num-input" placeholder="Fat g">
-                        </div>
-                        <button class="save-btn" style="width:100%;" onclick="addCustomFood()">Add Custom Entry (${mult}×)</button>
-                    </div>
-                ` : ''}
-
-                <div style="display:flex; flex-direction:column; gap:6px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:0.68rem; color:#888; font-weight:600; text-transform:uppercase;">Serving Multiplier</span>
-                        <span style="font-size:0.68rem; color:#aaa; font-family:monospace;">Adding ${mult}× serving</span>
-                    </div>
-                    <div class="diet-multiplier-bar">
-                        ${multButtonsHtml}
-                        <input type="number" step="0.25" min="0.1" id="diet-custom-mult" class="num-input" style="padding:5px 2px; font-size:0.75rem;" value="${mult}" onchange="setDietMultiplier(this.value)">
-                    </div>
-                </div>
-
-                <input type="text" id="diet-search-input" class="notes-input" placeholder="Filter foods (e.g. oats, protein, chicken)..." value="${escapeHtml(dietSearchQuery)}" oninput="updateDietSearch(this.value)">
-
-                <div class="diet-food-list">
-                    ${presetHtml}
-                </div>
-            </div>
-
-            <div style="font-size: 0.8rem; font-weight: 600; margin-top: 6px; color: var(--text-secondary);">RECENT DAYS</div>
-            <div class="history-list">
-                ${recentDaysHtml}
-            </div>
-        `;
-
-        if (dietSearchQuery) {
-            const searchEl = document.getElementById('diet-search-input');
-            if (searchEl) {
-                searchEl.focus();
-                const len = searchEl.value.length;
-                searchEl.setSelectionRange(len, len);
-            }
-        }
-    }
-
-    function changeDietDate(dateStr) {
-        if (!dateStr) return;
-        selectedDietDate = dateStr;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function toggleDietGoalEditor() {
-        showDietGoalEditor = !showDietGoalEditor;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function toggleCustomFoodForm() {
-        showCustomFoodForm = !showCustomFoodForm;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function saveDietGoals() {
-        const cal = parseInt(document.getElementById('diet-goal-cal').value);
-        const pro = parseInt(document.getElementById('diet-goal-pro').value) || 0;
-        const carb = parseInt(document.getElementById('diet-goal-carb').value) || 0;
-        const fat = parseInt(document.getElementById('diet-goal-fat').value) || 0;
-        if (!cal || cal <= 0) {
-            alert("Please enter a valid calorie target.");
-            return;
-        }
-        dietTarget = { calories: cal, protein: pro, carbs: carb, fat: fat };
-        localStorage.setItem('diet_target_cache', JSON.stringify(dietTarget));
-        dietTargetDbRef.set(dietTarget);
-        showDietGoalEditor = false;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function setDietMultiplier(val) {
-        const num = parseFloat(val);
-        if (!isNaN(num) && num > 0) {
-            dietServingMultiplier = round1(num);
-        } else {
-            dietServingMultiplier = 1;
-        }
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function updateDietSearch(val) {
-        dietSearchQuery = val;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function addPresetFood(foodId) {
-        const food = DIET_FOODS.find(f => f.id === foodId);
-        if (!food) return;
-
-        const mult = dietServingMultiplier > 0 ? dietServingMultiplier : 1;
-        const entryId = `food_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-        const entry = {
-            id: entryId,
-            foodId: food.id,
-            name: food.name,
-            calories: food.calories,
-            protein: food.protein,
-            carbs: food.carbs,
-            fat: food.fat,
-            servings: mult,
-            timestamp: Date.now()
-        };
-
-        if (!dietLogs[selectedDietDate]) dietLogs[selectedDietDate] = { entries: {} };
-        if (!dietLogs[selectedDietDate].entries) dietLogs[selectedDietDate].entries = {};
-        dietLogs[selectedDietDate].entries[entryId] = entry;
-
-        localStorage.setItem('diet_log_cache', JSON.stringify(dietLogs));
-        dietDbRef.child(selectedDietDate).child('entries').child(entryId).set(entry);
-
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function addCustomFood() {
-        const name = (document.getElementById('custom-food-name').value || '').trim();
-        const cal = parseFloat(document.getElementById('custom-food-cal').value) || 0;
-        const pro = parseFloat(document.getElementById('custom-food-pro').value) || 0;
-        const carb = parseFloat(document.getElementById('custom-food-carb').value) || 0;
-        const fat = parseFloat(document.getElementById('custom-food-fat').value) || 0;
-
-        if (!name || cal <= 0) {
-            alert("Please enter a food name and calories.");
-            return;
-        }
-
-        const mult = dietServingMultiplier > 0 ? dietServingMultiplier : 1;
-        const entryId = `food_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-        const entry = {
-            id: entryId,
-            foodId: 'custom',
-            name: name,
-            calories: cal,
-            protein: pro,
-            carbs: carb,
-            fat: fat,
-            servings: mult,
-            timestamp: Date.now()
-        };
-
-        if (!dietLogs[selectedDietDate]) dietLogs[selectedDietDate] = { entries: {} };
-        if (!dietLogs[selectedDietDate].entries) dietLogs[selectedDietDate].entries = {};
-        dietLogs[selectedDietDate].entries[entryId] = entry;
-
-        localStorage.setItem('diet_log_cache', JSON.stringify(dietLogs));
-        dietDbRef.child(selectedDietDate).child('entries').child(entryId).set(entry);
-
-        showCustomFoodForm = false;
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function adjustDietServing(dateStr, entryId, delta) {
-        const dayObj = dietLogs[dateStr];
-        if (!dayObj || !dayObj.entries || !dayObj.entries[entryId]) return;
-
-        const current = parseFloat(dayObj.entries[entryId].servings) || 1;
-        const next = round1(current + delta);
-
-        if (next <= 0) {
-            deleteDietEntry(dateStr, entryId);
-            return;
-        }
-
-        dayObj.entries[entryId].servings = next;
-        localStorage.setItem('diet_log_cache', JSON.stringify(dietLogs));
-        dietDbRef.child(dateStr).child('entries').child(entryId).child('servings').set(next);
-
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    function deleteDietEntry(dateStr, entryId) {
-        if (dietLogs[dateStr] && dietLogs[dateStr].entries) {
-            delete dietLogs[dateStr].entries[entryId];
-        }
-        localStorage.setItem('diet_log_cache', JSON.stringify(dietLogs));
-        dietDbRef.child(dateStr).child('entries').child(entryId).remove();
-
-        renderDietTab(document.getElementById('tab-content'));
-    }
-
-    // --- BODYWEIGHT TRACKING TAB (ROLLING 7D + LINEAR TREND + TARGET PACE LINE) ---
-    function getRolling7DayAvgAt(sortedLogs, anchorMs) {
-        const startMs = anchorMs - (6 * DAY_MS);
-        const matches = sortedLogs.filter(l => {
-            const ms = dateToDayMs(l.date);
-            return ms >= startMs && ms <= anchorMs;
-        });
-        if (matches.length === 0) return null;
-        const avg = matches.reduce((sum, l) => sum + l.weight, 0) / matches.length;
-        return { avg: avg, count: matches.length };
-    }
-
-    function calculateOverallWeightSlope(sortedLogs) {
-        if (sortedLogs.length < 2) return null;
-        const firstMs = dateToDayMs(sortedLogs[0].date);
-        const lastMs = dateToDayMs(sortedLogs[sortedLogs.length - 1].date);
-        const daySpan = (lastMs - firstMs) / DAY_MS;
-        if (daySpan < 5) return null;
-
-        let sumX = 0, sumY = 0;
-        const points = sortedLogs.map(l => {
-            const x = (dateToDayMs(l.date) - firstMs) / (7 * DAY_MS);
-            const y = l.weight;
-            sumX += x;
-            sumY += y;
-            return { x, y };
-        });
-
-        const n = points.length;
-        const meanX = sumX / n;
-        const meanY = sumY / n;
-
-        let num = 0, den = 0;
-        points.forEach(p => {
-            num += (p.x - meanX) * (p.y - meanY);
-            den += (p.x - meanX) * (p.x - meanX);
-        });
-
-        if (den === 0) return null;
-        return { slopePerWeek: num / den, daySpan: Math.round(daySpan) };
-    }
-
-    function renderWeightTab(container) {
-        const sortedLogs = [...bodyweightLog].sort((a, b) => dateToDayMs(a.date) - dateToDayMs(b.date));
-
-        const todayMs = dateToDayMs(getLocalDateStr());
-        const latestMs = sortedLogs.length > 0 ? dateToDayMs(sortedLogs[sortedLogs.length - 1].date) : todayMs;
-
-        let curr7 = getRolling7DayAvgAt(sortedLogs, todayMs);
-        let anchorMs = todayMs;
-        let avgSub = "Past 7 calendar days";
-
-        if (!curr7 && sortedLogs.length > 0) {
-            curr7 = getRolling7DayAvgAt(sortedLogs, latestMs);
-            anchorMs = latestMs;
-            avgSub = `Last active 7d (${curr7.count} logs)`;
-        } else if (curr7) {
-            avgSub = `${curr7.count} weigh-in${curr7.count === 1 ? '' : 's'} (7d)`;
-        }
-
-        const current7DayAvg = curr7 ? curr7.avg.toFixed(2) : "--";
-
-        let rollingRateDisplay = "--";
-        let rollingSub = "Last 7d vs prior 7d";
-        if (curr7) {
-            const prior7 = getRolling7DayAvgAt(sortedLogs, anchorMs - (7 * DAY_MS));
-            if (prior7) {
-                const diff = curr7.avg - prior7.avg;
-                const sign = diff >= 0 ? "+" : "";
-                rollingRateDisplay = `${sign}${diff.toFixed(2)} kg/wk`;
-            } else {
-                rollingSub = "Need prior week data";
-            }
-        }
-
-        const overall = calculateOverallWeightSlope(sortedLogs);
-        let overallRateDisplay = "--";
-        let overallSub = "Need 5+ days of data";
-        let pacePillHtml = `<div class="pace-status-pill">Target Lean Bulk Rate: +0.25 to +0.35 kg/wk (~0.5–0.8 lbs/wk)</div>`;
-
-        if (overall) {
-            const slope = overall.slopePerWeek;
-            const sign = slope >= 0 ? "+" : "";
-            overallRateDisplay = `${sign}${slope.toFixed(2)} kg/wk`;
-            overallSub = `Trendline (${overall.daySpan}d span)`;
-
-            if (slope < 0.05) {
-                pacePillHtml = `<div class="pace-status-pill">Pace (${overallRateDisplay}): Maintaining / losing — add +150–250 kcal if bulking (target +0.25–0.35 kg/wk)</div>`;
-            } else if (slope < 0.20) {
-                pacePillHtml = `<div class="pace-status-pill">Pace (${overallRateDisplay}): Slow lean gain — add ~100 kcal if lifts stall (target +0.25–0.35 kg/wk)</div>`;
-            } else if (slope <= 0.40) {
-                pacePillHtml = `<div class="pace-status-pill ideal">✓ Ideal Lean Bulk Pace (${overallRateDisplay}) — right in the +0.25–0.35 kg/wk muscle sweet spot!</div>`;
-            } else {
-                pacePillHtml = `<div class="pace-status-pill fast">Pace (${overallRateDisplay}): Gaining faster than +0.35 kg/wk target — trim ~150–200 kcal to keep waist tight</div>`;
-            }
-        }
-
-        let totalChangeDisplay = "--";
-        let totalChangeSub = "Log 2+ weigh-ins";
-        if (sortedLogs.length >= 2) {
-            const firstLog = sortedLogs[0];
-            const lastLog = sortedLogs[sortedLogs.length - 1];
-            const totalDiff = lastLog.weight - firstLog.weight;
-            const sign = totalDiff >= 0 ? "+" : "";
-            const weeks = ((dateToDayMs(lastLog.date) - dateToDayMs(firstLog.date)) / (7 * DAY_MS)).toFixed(1);
-            totalChangeDisplay = `${sign}${totalDiff.toFixed(2)} kg`;
-            totalChangeSub = `Since ${firstLog.date.slice(5)} (${weeks}w)`;
-        }
-
-        const rollingPoints = sortedLogs.map(l => {
-            const ms = dateToDayMs(l.date);
-            const res = getRolling7DayAvgAt(sortedLogs, ms);
-            return res ? parseFloat(res.avg.toFixed(2)) : null;
-        });
-
-        const baseWeight = sortedLogs.length >= 3
-            ? (sortedLogs[0].weight + sortedLogs[1].weight + sortedLogs[2].weight) / 3
-            : (sortedLogs.length > 0 ? sortedLogs[0].weight : 0);
-        const firstDateMs = sortedLogs.length > 0 ? dateToDayMs(sortedLogs[0].date) : todayMs;
-        const targetPoints = sortedLogs.map(l => {
-            const weeksElapsed = (dateToDayMs(l.date) - firstDateMs) / (7 * DAY_MS);
-            return parseFloat((baseWeight + (weeksElapsed * IDEAL_BULK_RATE_KG_WK)).toFixed(2));
-        });
-
-        container.innerHTML = `
-            <div class="section-header">
-                <div class="section-title">BODYWEIGHT</div>
-            </div>
-
-            <div class="dash-metric-grid">
-                <div class="dash-metric-card">
-                    <div class="metric-label">7-Day Average</div>
-                    <div class="metric-value">${current7DayAvg}<span style="font-size:1rem; color:#888;"> kg</span></div>
-                    <div class="metric-sub">${avgSub}</div>
-                </div>
-                <div class="dash-metric-card">
-                    <div class="metric-label">Rolling Trend</div>
-                    <div class="metric-value" style="font-size:1.5rem;">${rollingRateDisplay}</div>
-                    <div class="metric-sub">${rollingSub}</div>
-                </div>
-                <div class="dash-metric-card">
-                    <div class="metric-label">Overall Rate</div>
-                    <div class="metric-value" style="font-size:1.5rem;">${overallRateDisplay}</div>
-                    <div class="metric-sub">${overallSub}</div>
-                </div>
-                <div class="dash-metric-card">
-                    <div class="metric-label">Total Change</div>
-                    <div class="metric-value" style="font-size:1.5rem;">${totalChangeDisplay}</div>
-                    <div class="metric-sub">${totalChangeSub}</div>
-                </div>
-            </div>
-
-            ${pacePillHtml}
-
-            <div class="card">
-                <div class="card-top">
-                    <span class="exercise-name">Log Weigh-In</span>
-                    <span class="exercise-target">Daily morning</span>
-                </div>
-                <div class="weight-input-grid">
-                    <input type="date" id="bw-date" class="session-date-picker" value="${getLocalDateStr()}" style="width:100%;">
-                    <input type="number" step="0.05" id="bw-weight" class="num-input" placeholder="kg (e.g. 77.8)">
-                    <button class="save-btn" onclick="saveWeightEntry()">Log</button>
-                </div>
-            </div>
-
-            <div class="chart-card-stacked">
-                <div class="chart-card-header">
-                    <span class="chart-card-title">Weight Progression Curve</span>
-                    <span class="chart-card-pr">White = 7d Avg · Green = +0.3k/wk Target · Dotted = Daily</span>
-                </div>
-                <div class="chart-canvas-box" style="height:210px;">
-                    <canvas id="bodyweightCanvas"></canvas>
-                </div>
-            </div>
-
-            <div style="font-size: 0.8rem; font-weight: 600; margin-top: 15px; color: var(--text-secondary);">RECENT WEIGH-INS</div>
-            <div class="history-list" id="bw-recent-list"></div>
-        `;
-
-        requestAnimationFrame(() => {
-            renderWeightChart(sortedLogs, rollingPoints, targetPoints);
-        });
-
-        const listContainer = document.getElementById('bw-recent-list');
-        const reversedBw = [...sortedLogs].reverse().slice(0, 15);
-
-        if (reversedBw.length === 0) {
-            listContainer.innerHTML = `<div style="color: #444; font-size: 0.75rem;">No weigh-ins logged yet.</div>`;
-        } else {
-            reversedBw.forEach(item => {
-                const row = document.createElement('div');
-                row.className = "history-item";
-                row.innerHTML = `
-                    <div>
-                        <strong style="font-size:0.85rem;">${item.weight} kg</strong>
-                        <span style="color: #777; font-size: 0.7rem; margin-left:8px;">${item.date}</span>
-                    </div>
-                    <button class="delete-btn" onclick="deleteWeightEntry('${item.id}')">✕</button>
-                `;
-                listContainer.appendChild(row);
-            });
-        }
-    }
-
-    function saveWeightEntry() {
-        const dateInput = document.getElementById('bw-date').value;
-        const weightInput = parseFloat(document.getElementById('bw-weight').value);
-
-        if (!weightInput || isNaN(weightInput)) {
-            alert("Please enter a valid weight.");
-            return;
-        }
-
-        const id = `bw_${dateInput.replace(/-/g, '')}`;
-        const newEntry = {
-            id: id,
-            date: dateInput,
-            weight: parseFloat(weightInput.toFixed(2)),
-            timestamp: Date.now()
-        };
-
-        weightDbRef.child(id).set(newEntry).then(() => {
-            document.getElementById('bw-weight').value = "";
-        });
-    }
-
-    function deleteWeightEntry(id) {
-        if (!confirm("Delete this weigh-in entry?")) return;
-
-        bodyweightLog = bodyweightLog.filter(item => String(item.id) !== String(id));
-        localStorage.setItem('bw_log_cache', JSON.stringify(bodyweightLog));
-        renderWeightTab(document.getElementById('tab-content'));
-
-        weightDbRef.child(id).remove().catch(err => console.error(err));
-    }
-
-    function renderWeightChart(dailyLogs, rollingPoints, targetPoints) {
-        const canvas = document.getElementById('bodyweightCanvas');
-        if (!canvas) return;
-
-        if (weightChartInstance) {
-            try { weightChartInstance.destroy(); } catch(e){}
-        }
-
-        const allDates = dailyLogs.map(l => l.date);
-        const dailyWeights = dailyLogs.map(l => l.weight);
-
-        const labels = allDates.map(d => {
-            const parts = d.split('-');
-            return `${parts[1]}/${parts[2]}`;
-        });
-
-        const displayLabels = labels.length > 0 ? labels : ['D1', 'D2', 'D3', 'D4', 'D5'];
-        const displayDaily = dailyWeights.length > 0 ? dailyWeights : [0, 0, 0, 0, 0];
-        const displayRolling = rollingPoints.length > 0 ? rollingPoints : [0, 0, 0, 0, 0];
-        const displayTarget = targetPoints.length > 0 ? targetPoints : [0, 0, 0, 0, 0];
-
-        const ctx = canvas.getContext('2d');
-        weightChartInstance = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: displayLabels,
-                datasets: [
-                    {
-                        label: '7d Rolling Avg',
-                        data: displayRolling,
-                        borderColor: '#ffffff',
-                        borderWidth: 2.5,
-                        backgroundColor: 'transparent',
-                        pointRadius: 0,
-                        pointHoverRadius: 5,
-                        pointBackgroundColor: '#ffffff',
-                        tension: 0.3,
-                        spanGaps: true
-                    },
-                    {
-                        label: 'Target (+0.30kg/wk)',
-                        data: displayTarget,
-                        borderColor: 'rgba(74, 222, 128, 0.72)',
-                        borderWidth: 1.75,
-                        borderDash: [5, 5],
-                        backgroundColor: 'transparent',
-                        pointRadius: 0,
-                        pointHoverRadius: 4,
-                        pointBackgroundColor: '#4ade80',
-                        tension: 0
-                    },
-                    {
-                        label: 'Daily',
-                        data: displayDaily,
-                        borderColor: 'rgba(255, 255, 255, 0.22)',
-                        borderWidth: 1,
-                        borderDash: [3, 3],
-                        backgroundColor: 'transparent',
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-                        pointBackgroundColor: '#888888',
-                        tension: 0.1
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#1a1a1a',
-                        titleColor: '#888888',
-                        bodyColor: '#ffffff',
-                        borderColor: '#333333',
-                        borderWidth: 1,
-                        padding: 8,
-                        callbacks: {
-                            label: (context) => `${context.dataset.label}: ${context.parsed.y} kg`
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { color: 'rgba(255, 255, 255, 0.04)' },
-                        ticks: { color: '#555', font: { size: 9 }, maxTicksLimit: 8 }
-                    },
-                    y: {
-                        grid: { 
-                            color: 'rgba(255, 255, 255, 0.05)',
-                            borderDash: [3, 3] 
-                        },
-                        ticks: { 
-                            color: '#555', 
-                            font: { size: 9 },
-                            callback: (val) => `${val}kg`
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    function getBestSetScore(log) {
-        if (!log.sets || !Array.isArray(log.sets) || log.sets.length === 0) {
-            return log.weight || 0;
-        }
-        const totalWeight = log.sets.reduce((sum, s) => sum + (s.w || 0), 0);
-        if (totalWeight === 0) {
-            return log.sets.reduce((sum, s) => sum + (s.r || 0), 0);
-        }
-        return Math.max(...log.sets.map(s => (s.w || 0) * (1 + (s.r || 0) / 30)));
-    }
-
-    function calculateWeeklyVolume() {
-        const todayStr = getLocalDateStr();
-        const todayMs = dateToDayMs(todayStr);
-        const cutoffMs = todayMs - (6 * DAY_MS);
-
-        const groups = {
-            "Chest": { eff: 0, direct: 0 },
-            "Back": { eff: 0, direct: 0 },
-            "Quads": { eff: 0, direct: 0 },
-            "Hams/Glutes": { eff: 0, direct: 0 },
-            "Shoulders": { eff: 0, direct: 0 },
-            "Arms": { eff: 0, direct: 0 },
-            "Abs": { eff: 0, direct: 0 }
-        };
-
-        const MUSCLE_MAP = {
-            squat:            { "Quads": 1 },
-            kb_reverse_lunge: { "Quads": 1, "Hams/Glutes": 0.5 },
-            rdl:              { "Hams/Glutes": 1 },
-            calf_core:        {},
-            swings:           { "Hams/Glutes": 0.5 },
-            incline_bench:    { "Chest": 1, "Shoulders": 0.5, "Arms": 0.5 },
-            ohp:              { "Shoulders": 1, "Arms": 0.5 },
-            kb_push_press:    { "Shoulders": 1, "Arms": 0.5 },
-            pushups:          { "Chest": 1, "Arms": 0.5 },
-            lateral_raises:   { "Shoulders": 1 },
-            tricep_ext:       { "Arms": 1 },
-            boxer_core:       { "Abs": 1 },
-            chins:            { "Back": 1, "Arms": 0.5 },
-            pendlay:          { "Back": 1, "Arms": 0.5 },
-            band_pulldown:    { "Back": 1 },
-            rear_delt:        { "Shoulders": 1 },
-            shrugs:           {},
-            curls:            { "Arms": 1 },
-            hanging_raises:   { "Abs": 1 },
-            tgu:              { "Shoulders": 0.5, "Abs": 0.5 },
-            suitcase_carry:   { "Abs": 0.5 }
-        };
-
-        trainingLog.forEach(entry => {
-            if (!entry.date) return;
-            if (isDeloadLog(entry)) return;
-
-            const entryMs = dateToDayMs(entry.date);
-            if (isNaN(entryMs) || entryMs < cutoffMs || entryMs > todayMs) return;
-
-            const mapping = MUSCLE_MAP[entry.exerciseId];
-            if (!mapping) return;
-
-            let completedSets = 0;
-            if (entry.sets && Array.isArray(entry.sets)) {
-                completedSets = entry.sets.filter(s => (s.r || 0) > 0).length;
-            } else {
-                completedSets = 1;
-            }
-            if (completedSets <= 0) return;
-
-            Object.entries(mapping).forEach(([muscle, weight]) => {
-                if (groups[muscle]) {
-                    groups[muscle].eff += completedSets * weight;
-                    if (weight === 1) groups[muscle].direct += completedSets;
-                }
-            });
-        });
-
-        return groups;
-    }
-
-    // --- RECENT ACTIVITY LIST + INLINE EDIT ---
-    function startEditLog(logId) {
-        editingLogId = logId;
-        renderRecentActivityList();
-    }
-
-    function cancelEditLog() {
-        editingLogId = null;
-        renderRecentActivityList();
-    }
-
-    function saveEditedLog(logId) {
-        const entry = trainingLog.find(l => String(l.id) === String(logId));
-        if (!entry) return;
-
-        const setsArr = entry.sets && Array.isArray(entry.sets) ? entry.sets : [{ set: 1, w: entry.weight || 0, r: entry.s1 || 0 }];
-        const newSets = [];
-        let topWeight = 0;
-
-        for (let i = 0; i < setsArr.length; i++) {
-            const wEl = document.getElementById(`edit_w_${logId}_${i}`);
-            const rEl = document.getElementById(`edit_r_${logId}_${i}`);
-            const w = parseFloat(wEl ? wEl.value : setsArr[i].w) || 0;
-            const r = parseInt(rEl ? rEl.value : setsArr[i].r) || 0;
-            if (r > 0 || w > 0) {
-                if (w > topWeight) topWeight = w;
-                newSets.push({ set: newSets.length + 1, w: w, r: r });
-            }
-        }
-
-        if (newSets.length === 0) {
-            alert("Keep at least one set or delete the entry.");
-            return;
-        }
-
-        const rirEl = document.getElementById(`edit_rir_${logId}`);
-        const notesEl = document.getElementById(`edit_notes_${logId}`);
-        const newRir = rirEl ? (rirEl.value.trim() || "-") : (entry.rir || "-");
-        const newNotes = notesEl ? notesEl.value : (entry.notes || "");
-
-        entry.sets = newSets;
-        entry.weight = topWeight;
-        entry.rir = newRir;
-        entry.notes = newNotes;
-
-        editingLogId = null;
-        localStorage.setItem('workout_log_cache', JSON.stringify(trainingLog));
-
-        workoutDbRef.child(logId).update({
-            sets: newSets,
-            weight: topWeight,
-            rir: newRir,
-            notes: newNotes
-        }).then(() => {
-            document.getElementById('sync-status').textContent = "Synced";
-        }).catch(err => console.error(err));
-
-        renderDashboard(document.getElementById('tab-content'));
-    }
-
-    function toggleShowAllActivity() {
-        showAllActivity = !showAllActivity;
-        renderRecentActivityList();
-    }
-
-    function renderRecentActivityList() {
-        const recentContainer = document.getElementById('recent-list');
-        if (!recentContainer) return;
-        recentContainer.innerHTML = "";
-
-        const allSortedDesc = sortExerciseHistory(trainingLog).reverse();
-        if (allSortedDesc.length === 0) {
-            recentContainer.innerHTML = `<div style="color: #444; font-size: 0.75rem;">No workouts completed yet.</div>`;
-            return;
-        }
-
-        const displayLogs = showAllActivity ? allSortedDesc : allSortedDesc.slice(0, 25);
-
-        displayLogs.forEach(item => {
-            const row = document.createElement('div');
-            if (editingLogId === item.id) {
-                row.className = "history-item editing";
-                const setsArr = (item.sets && Array.isArray(item.sets) && item.sets.length > 0)
-                    ? item.sets
-                    : [{ set: 1, w: item.weight || 0, r: item.s1 || 0 }];
-
-                let editSetsHtml = "";
-                setsArr.forEach((s, idx) => {
-                    editSetsHtml += `
-                        <div class="set-row">
-                            <span class="set-tag">Set ${idx + 1}</span>
-                            <input type="number" step="0.25" id="edit_w_${item.id}_${idx}" class="num-input" value="${s.w}">
-                            <span class="set-x">×</span>
-                            <input type="number" id="edit_r_${item.id}_${idx}" class="num-input" value="${s.r}">
-                        </div>
-                    `;
-                });
-
-                row.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <strong style="font-size:0.8rem;">${item.exerciseId.toUpperCase()} · ${item.date}</strong>
-                        <button class="edit-btn" onclick="cancelEditLog()">Cancel</button>
-                    </div>
-                    <div class="sets-block" style="margin-top:4px;">
-                        ${editSetsHtml}
-                    </div>
-                    <div class="card-footer-grid" style="margin-top:4px;">
-                        <input type="text" id="edit_rir_${item.id}" class="num-input" value="${escapeHtml(item.rir || '-')}" placeholder="RIR">
-                        <input type="text" id="edit_notes_${item.id}" class="notes-input" value="${escapeHtml(item.notes || '')}" placeholder="Notes">
-                        <button class="save-btn" onclick="saveEditedLog('${item.id}')">Save</button>
-                    </div>
-                `;
-            } else {
-                row.className = "history-item";
-                const summary = formatPreviousLog(item);
-                row.innerHTML = `
-                    <div style="min-width:0;">
-                        <div style="font-weight: 600;">${item.exerciseId.toUpperCase()}</div>
-                        <div style="color: #777; font-size: 0.65rem;">${item.date} · ${summary}</div>
-                    </div>
-                    <div class="history-actions">
-                        <button class="edit-btn" onclick="startEditLog('${item.id}')">Edit</button>
-                        <button class="delete-btn" onclick="deleteEntry('${item.id}')">✕</button>
-                    </div>
-                `;
-            }
-            recentContainer.appendChild(row);
-        });
-
-        if (allSortedDesc.length > 25) {
-            const moreBtn = document.createElement('button');
-            moreBtn.className = "show-more-btn";
-            moreBtn.textContent = showAllActivity
-                ? "Show Recent (25)"
-                : `Show All Logs (${allSortedDesc.length})`;
-            moreBtn.onclick = toggleShowAllActivity;
-            recentContainer.appendChild(moreBtn);
-        }
-    }
-
-    // --- DASHBOARD & STACKED CHARTS ---
-    function renderDashboard(container) {
-        const totalWorkouts = new Set(trainingLog.map(i => `${i.date}_${i.day}`)).size;
-        
-        let improvingCount = 0;
-        let evaluatedCount = 0;
-        
-        const allExerciseIds = [];
-        Object.values(ROUTINE).forEach(list => list.forEach(ex => allExerciseIds.push(ex.id)));
-
-        allExerciseIds.forEach(id => {
-            const logs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === id && !isDeloadLog(l)));
-            if (logs.length >= 2) {
-                evaluatedCount++;
-                const firstScore = getBestSetScore(logs[0]);
-                const lastScore = getBestSetScore(logs[logs.length - 1]);
-                if (lastScore > firstScore) improvingCount++;
-            }
-        });
-
-        const improvingRatio = evaluatedCount > 0 ? `${improvingCount}/${evaluatedCount}` : "0/0";
-
-        const weeklyVol = calculateWeeklyVolume();
-        let volumeRowsHtml = "";
-        Object.entries(weeklyVol).forEach(([muscle, counts]) => {
-            const eff = round1(counts.eff);
-            const pct = Math.min(100, Math.round((eff / 16) * 100));
-            const isLow = eff > 0 && eff < 6;
-            volumeRowsHtml += `
-                <div class="volume-row">
-                    <div class="volume-label-row">
-                        <span class="volume-muscle">${muscle}</span>
-                        <span class="volume-nums">${eff} eff <span class="volume-direct-tag">(${counts.direct} direct)</span></span>
-                    </div>
-                    <div class="volume-track">
-                        <div class="volume-fill ${isLow ? 'low' : ''}" style="width:${pct}%;"></div>
-                    </div>
-                </div>
-            `;
-        });
-
-        const dayExercises = ROUTINE[chartDay] || ROUTINE.LEGS;
-
-        let chartsHtml = "";
-        dayExercises.forEach(ex => {
-            const exLogs = trainingLog.filter(l => l.exerciseId === ex.id && !isDeloadLog(l));
-            const hasWeight = exLogs.some(l => l.weight > 0);
-
-            let peakText = 'No logs yet';
-            if (exLogs.length > 0) {
-                if (hasWeight) {
-                    let peak = 0;
-                    exLogs.forEach(l => { if (l.weight > peak) peak = l.weight; });
-                    peakText = `Peak: ${peak} kg`;
-                } else {
-                    let peakReps = 0;
-                    exLogs.forEach(l => {
-                        const tot = (l.sets || []).reduce((sum, s) => sum + (s.r || 0), 0);
-                        if (tot > peakReps) peakReps = tot;
-                    });
-                    peakText = `Peak: ${peakReps} reps`;
-                }
-            }
-
-            chartsHtml += `
-                <div class="chart-card-stacked">
-                    <div class="chart-card-header">
-                        <span class="chart-card-title">${ex.name}</span>
-                        <span class="chart-card-pr">${peakText}</span>
-                    </div>
-                    <div class="chart-canvas-box">
-                        <canvas id="canvas_${ex.id}"></canvas>
-                    </div>
-                </div>
-            `;
-        });
-
-        container.innerHTML = `
-            <div class="section-header">
-                <div class="section-title">PROGRESSION</div>
-            </div>
-
-            <div class="dash-metric-grid">
-                <div class="dash-metric-card">
-                    <div class="metric-label">Workouts completed</div>
-                    <div class="metric-value">${totalWorkouts}</div>
-                </div>
-                <div class="dash-metric-card">
-                    <div class="metric-label">Exercises improving</div>
-                    <div class="metric-value">${improvingRatio}</div>
-                </div>
-            </div>
-
-            <div class="volume-card">
-                <div class="card-top">
-                    <span class="exercise-name" style="font-size:0.85rem;">Weekly Working Volume (Last 7 Days)</span>
-                    <span class="exercise-target">Scale: 16 sets</span>
-                </div>
-                ${volumeRowsHtml}
-            </div>
-
-            <div class="day-toggle-bar">
-                <button class="day-toggle-btn ${chartDay === 'LEGS' ? 'active' : ''}" onclick="selectChartDay('LEGS')">LEGS</button>
-                <button class="day-toggle-btn ${chartDay === 'PUSH' ? 'active' : ''}" onclick="selectChartDay('PUSH')">PUSH</button>
-                <button class="day-toggle-btn ${chartDay === 'PULL' ? 'active' : ''}" onclick="selectChartDay('PULL')">PULL</button>
-                <button class="day-toggle-btn ${chartDay === 'REC' ? 'active' : ''}" onclick="selectChartDay('REC')">REC</button>
-            </div>
-
-            <div class="stacked-charts-wrapper">
-                ${chartsHtml}
-            </div>
-
-            <div style="font-size: 0.8rem; font-weight: 600; margin-top: 25px; color: var(--text-secondary);">RECENT ACTIVITY</div>
-            <div class="history-list" id="recent-list"></div>
-        `;
-
-        requestAnimationFrame(() => {
-            renderStackedChartsForDay(dayExercises);
-        });
-
-        renderRecentActivityList();
-    }
-
-    function selectChartDay(day) {
-        chartDay = day;
-        renderDashboard(document.getElementById('tab-content'));
-    }
-
-    function renderStackedChartsForDay(exercises) {
-        activeChartInstances.forEach(inst => {
-            try { inst.destroy(); } catch(e){}
-        });
-        activeChartInstances = [];
-
-        exercises.forEach(ex => {
-            const canvas = document.getElementById(`canvas_${ex.id}`);
-            if (!canvas) return;
-
-            const ctx = canvas.getContext('2d');
-            const exLogs = sortExerciseHistory(trainingLog.filter(l => l.exerciseId === ex.id));
-            const hasWeight = exLogs.some(l => l.weight > 0);
-            const unit = hasWeight ? 'kg' : 'reps';
-
-            const labels = exLogs.map((l, idx) => {
-                const parts = l.date.split('-');
-                const tag = isDeloadLog(l) ? ' (D)' : '';
-                if (parts.length === 3) return `S${idx + 1} (${parts[1]}/${parts[2]})${tag}`;
-                return `S${idx + 1}${tag}`;
-            });
-
-            const dataPoints = exLogs.map(l => {
-                if (hasWeight) return l.weight;
-                if (l.sets && Array.isArray(l.sets)) {
-                    return l.sets.reduce((sum, s) => sum + (s.r || 0), 0);
-                }
-                return 0;
-            });
-
-            const displayLabels = labels.length > 0 ? labels : ['S1', 'S2', 'S3', 'S4'];
-            const displayData = dataPoints.length > 0 ? dataPoints : [0, 0, 0, 0];
-
-            const chart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: displayLabels,
-                    datasets: [{
-                        label: hasWeight ? 'Top Set (kg)' : 'Total Reps',
-                        data: displayData,
-                        borderColor: '#ffffff',
-                        backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                        pointBackgroundColor: exLogs.map(l => isDeloadLog(l) ? '#666666' : '#ffffff'),
-                        pointBorderColor: '#141414',
-                        pointBorderWidth: 2,
-                        pointRadius: 4,
-                        pointHoverRadius: 6,
-                        tension: 0.15,
-                        fill: true
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: '#1a1a1a',
-                            titleColor: '#888888',
-                            bodyColor: '#ffffff',
-                            borderColor: '#333333',
-                            borderWidth: 1,
-                            padding: 8,
-                            displayColors: false,
-                            callbacks: {
-                                label: (context) => {
-                                    const logItem = exLogs[context.dataIndex];
-                                    const deloadTxt = (logItem && isDeloadLog(logItem)) ? ' (Deload)' : '';
-                                    return `${context.parsed.y} ${unit}${deloadTxt}`;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: { color: 'rgba(255, 255, 255, 0.04)' },
-                            ticks: { color: '#555', font: { size: 9 } }
-                        },
-                        y: {
-                            grid: { 
-                                color: 'rgba(255, 255, 255, 0.05)',
-                                borderDash: [3, 3] 
-                            },
-                            ticks: { 
-                                color: '#555', 
-                                font: { size: 9 },
-                                callback: (val) => `${val}${hasWeight ? 'kg' : ''}`
-                            }
-                        }
-                    }
-                }
-            });
-
-            activeChartInstances.push(chart);
-        });
-    }
-
-    function deleteEntry(id, showConfirm = true) {
-        if (showConfirm && !confirm("Delete this log entry?")) return;
-
-        trainingLog = trainingLog.filter(item => String(item.id) !== String(id));
-        localStorage.setItem('workout_log_cache', JSON.stringify(trainingLog));
-        renderTabContent();
-
-        if (id && id !== 'undefined') {
-            workoutDbRef.child(id).remove().then(() => {
-                document.getElementById('sync-status').textContent = "Synced";
-            }).catch(err => {
-                console.error("Firebase delete error:", err);
-            });
-        }
-    }
-
-    window.onload = renderTabContent;
-</script>
-</body>
-</html>
+                        <span class="volume-nums">${currentDisplay} <span class="volume-direct-tag">
