@@ -624,6 +624,57 @@
             color: #888;
             font-family: monospace;
         }
+        .diet-needed-row {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-top: 2px;
+        }
+        .diet-needed-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            background: #121712;
+            border: 1px solid #283628;
+            color: #b7ddb7;
+            font-size: 0.62rem;
+            font-family: monospace;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            line-height: 1.25;
+            white-space: nowrap;
+            transition: border-color 0.12s, color 0.12s, background-color 0.12s;
+        }
+        .diet-needed-pill:hover {
+            border-color: #4ade80;
+            color: #dcfce7;
+        }
+        .diet-needed-pill:active {
+            background: #4ade80;
+            color: #000000;
+        }
+        .diet-needed-pill.pro {
+            background: #12161c;
+            border-color: #283242;
+            color: #b8ccec;
+        }
+        .diet-needed-pill.pro:hover {
+            border-color: #60a5fa;
+            color: #dbeafe;
+        }
+        .diet-needed-pill.pro:active {
+            background: #60a5fa;
+            color: #000000;
+        }
+        .diet-needed-pill.met {
+            background: transparent;
+            border-color: #242424;
+            color: #666;
+            cursor: default;
+        }
         .diet-gram-wrap {
             display: inline-flex;
             align-items: center;
@@ -2496,6 +2547,78 @@
         return Math.round(val * 10) / 10;
     }
 
+    function formatNeededMult(val) {
+        if (val < 0.1) return val.toFixed(2);
+        return val.toFixed(1);
+    }
+
+    function computeNeededAmount(food, mult) {
+        const raw = mult * food.baseAmount;
+        return raw >= 20 ? Math.round(raw) : round1(raw);
+    }
+
+    function buildNeededPillsHtml(food, diffCal, diffP) {
+        const pills = [];
+
+        if (diffCal > 0 && food.calories > 0) {
+            const calMult = diffCal / food.calories;
+            const multStr = formatNeededMult(calMult);
+            const amtStr = food.baseAmount ? ` (${computeNeededAmount(food, calMult)}${food.unit})` : "";
+            pills.push(
+                `<button type="button" class="diet-needed-pill" onclick="fillNeededForGoal('${food.id}', 'cal')" title="Tap to fill exact amount for remaining calories">→ ${multStr}×${amtStr} kcal</button>`
+            );
+        } else if (diffCal <= 0) {
+            pills.push(`<span class="diet-needed-pill met">kcal met ✓</span>`);
+        }
+
+        const proShare = (food.calories > 0) ? ((food.protein * 4) / food.calories) : 0;
+        if (diffP > 0 && food.protein > 0 && proShare >= 0.20) {
+            const proMult = diffP / food.protein;
+            const multStr = formatNeededMult(proMult);
+            const amtStr = food.baseAmount ? ` (${computeNeededAmount(food, proMult)}${food.unit})` : "";
+            pills.push(
+                `<button type="button" class="diet-needed-pill pro" onclick="fillNeededForGoal('${food.id}', 'pro')" title="Tap to fill exact amount for remaining protein">→ ${multStr}×${amtStr} P</button>`
+            );
+        }
+
+        if (pills.length === 0) return "";
+        return `<div class="diet-needed-row">${pills.join('')}</div>`;
+    }
+
+    function fillNeededForGoal(foodId, mode) {
+        const food = DIET_FOODS.find(f => f.id === foodId);
+        if (!food) return;
+
+        const entries = getDietEntriesForDate(selectedDietDate);
+        const totals = calculateDayTotals(entries);
+        const targetCal = parseInt(dietTarget.calories) || 2650;
+        const targetP = parseInt(dietTarget.protein) || 170;
+
+        let mult = 0;
+        if (mode === 'pro') {
+            const remP = targetP - totals.protein;
+            if (remP <= 0 || !food.protein) return;
+            mult = remP / food.protein;
+        } else {
+            const remCal = targetCal - totals.calories;
+            if (remCal <= 0 || !food.calories) return;
+            mult = remCal / food.calories;
+        }
+
+        if (food.baseAmount && food.unit) {
+            const amt = computeNeededAmount(food, mult);
+            const inputEl = document.getElementById(`diet-amt-${foodId}`);
+            if (inputEl) inputEl.value = amt;
+            updateFoodCustomAmount(foodId, String(amt));
+        } else {
+            const nextMult = mult < 1
+                ? Math.max(0.05, Math.round(mult * 100) / 100)
+                : round1(mult);
+            dietServingMultiplier = nextMult;
+            renderDietTab(document.getElementById('tab-content'));
+        }
+    }
+
     function formatFoodMacroLine(food, mult, labelSuffix = "") {
         const cals = Math.round((parseFloat(food.calories) || 0) * mult);
         const p = round1((parseFloat(food.protein) || 0) * mult);
@@ -2581,6 +2704,7 @@
 
         const calPercent = Math.min(100, Math.round((totalCal / targetCal) * 100));
         const diffCal = targetCal - totalCal;
+        const diffP = round1(targetP - totals.protein);
         const statusText = diffCal >= 0 ? `${diffCal} kcal left` : `+${Math.abs(diffCal)} kcal over`;
         const isGoalMet = totalCal >= targetCal;
 
@@ -2661,6 +2785,7 @@
                     ? ` (${round1(customNum)}${food.unit})`
                     : (mult === 1 ? "" : ` (${mult}×)`);
                 const macroLine = formatFoodMacroLine(food, displayMult, labelSuffix);
+                const neededPillsHtml = buildNeededPillsHtml(food, diffCal, diffP);
 
                 const recipeBtnHtml = food.recipe
                     ? `<button class="diet-recipe-btn" onclick="toggleOatsRecipe()">${showOatsRecipe ? 'Hide Recipe' : 'Recipe'}</button>`
@@ -2684,6 +2809,7 @@
                         <div class="diet-food-info">
                             <span class="diet-food-name">${food.name}</span>
                             <span class="diet-food-macros" id="diet-preview-${food.id}">${macroLine}</span>
+                            ${neededPillsHtml}
                         </div>
                         <div style="display:flex; gap:6px; align-items:center; flex-shrink:0; margin-left:auto;">
                             ${recipeBtnHtml}
@@ -2820,7 +2946,7 @@
                     <button class="warmup-toggle-btn" onclick="toggleCustomFoodForm()">${showCustomFoodForm ? 'Hide Custom' : '+ Custom Food'}</button>
                 </div>
                 <div style="font-size:0.68rem; color:#777; line-height:1.35;">
-                    Type exact grams/ml next to any weighted food (e.g. <strong>160</strong>g ice cream) to override the multiplier, or leave blank to use the active serving multiplier.
+                    Type custom grams/ml next to weighted foods, or tap the <strong>→ × kcal / P</strong> pill under any item to auto-fill the exact amount needed for today's target.
                 </div>
 
                 ${showCustomFoodForm ? `
