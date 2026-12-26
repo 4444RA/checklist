@@ -669,6 +669,19 @@
             background: #60a5fa;
             color: #000000;
         }
+        .diet-needed-pill.carb {
+            background: #191711;
+            border-color: #3a3420;
+            color: #e8dca8;
+        }
+        .diet-needed-pill.carb:hover {
+            border-color: #facc15;
+            color: #fef9c3;
+        }
+        .diet-needed-pill.carb:active {
+            background: #facc15;
+            color: #000000;
+        }
         .diet-needed-pill.met {
             background: transparent;
             border-color: #242424;
@@ -2557,7 +2570,7 @@
         return raw >= 20 ? Math.round(raw) : round1(raw);
     }
 
-    function buildNeededPillsHtml(food, diffCal, diffP) {
+    function buildNeededPillsHtml(food, diffCal, diffP, diffC) {
         const pills = [];
 
         if (diffCal > 0 && food.calories > 0) {
@@ -2581,6 +2594,16 @@
             );
         }
 
+        const carbShare = (food.calories > 0) ? ((food.carbs * 4) / food.calories) : 0;
+        if (diffC > 0 && food.carbs > 0 && carbShare >= 0.20) {
+            const carbMult = diffC / food.carbs;
+            const multStr = formatNeededMult(carbMult);
+            const amtStr = food.baseAmount ? ` (${computeNeededAmount(food, carbMult)}${food.unit})` : "";
+            pills.push(
+                `<button type="button" class="diet-needed-pill carb" onclick="fillNeededForGoal('${food.id}', 'carb')" title="Tap to fill exact amount for remaining carbs">→ ${multStr}×${amtStr} C</button>`
+            );
+        }
+
         if (pills.length === 0) return "";
         return `<div class="diet-needed-row">${pills.join('')}</div>`;
     }
@@ -2593,12 +2616,17 @@
         const totals = calculateDayTotals(entries);
         const targetCal = parseInt(dietTarget.calories) || 2650;
         const targetP = parseInt(dietTarget.protein) || 170;
+        const targetC = parseInt(dietTarget.carbs) || 335;
 
         let mult = 0;
         if (mode === 'pro') {
             const remP = targetP - totals.protein;
             if (remP <= 0 || !food.protein) return;
             mult = remP / food.protein;
+        } else if (mode === 'carb') {
+            const remC = targetC - totals.carbs;
+            if (remC <= 0 || !food.carbs) return;
+            mult = remC / food.carbs;
         } else {
             const remCal = targetCal - totals.calories;
             if (remCal <= 0 || !food.calories) return;
@@ -2705,6 +2733,7 @@
         const calPercent = Math.min(100, Math.round((totalCal / targetCal) * 100));
         const diffCal = targetCal - totalCal;
         const diffP = round1(targetP - totals.protein);
+        const diffC = round1(targetC - totals.carbs);
         const statusText = diffCal >= 0 ? `${diffCal} kcal left` : `+${Math.abs(diffCal)} kcal over`;
         const isGoalMet = totalCal >= targetCal;
 
@@ -2785,7 +2814,7 @@
                     ? ` (${round1(customNum)}${food.unit})`
                     : (mult === 1 ? "" : ` (${mult}×)`);
                 const macroLine = formatFoodMacroLine(food, displayMult, labelSuffix);
-                const neededPillsHtml = buildNeededPillsHtml(food, diffCal, diffP);
+                const neededPillsHtml = buildNeededPillsHtml(food, diffCal, diffP, diffC);
 
                 const recipeBtnHtml = food.recipe
                     ? `<button class="diet-recipe-btn" onclick="toggleOatsRecipe()">${showOatsRecipe ? 'Hide Recipe' : 'Recipe'}</button>`
@@ -2946,7 +2975,7 @@
                     <button class="warmup-toggle-btn" onclick="toggleCustomFoodForm()">${showCustomFoodForm ? 'Hide Custom' : '+ Custom Food'}</button>
                 </div>
                 <div style="font-size:0.68rem; color:#777; line-height:1.35;">
-                    Type custom grams/ml next to weighted foods, or tap the <strong>→ × kcal / P</strong> pill under any item to auto-fill the exact amount needed for today's target.
+                    Type custom grams/ml next to weighted foods, or tap the <strong>→ × kcal / P / C</strong> pill under any item to auto-fill the exact amount needed for today's target.
                 </div>
 
                 ${showCustomFoodForm ? `
